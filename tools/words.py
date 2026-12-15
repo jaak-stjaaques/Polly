@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""POLLY's word bank: every word it knows, by kind. tools/speak_words.py says them (into WAV files), tools/encode_words.py
-codes them as TMS5100 frames into firmware/gen/polly_words.h.
+"""VERBATIM's word bank: every word it knows, by kind. tools/speak_words.py says them (into WAV files), tools/encode_words.py
+codes them as TMS5100 frames into firmware/gen/verbatim_words.h.
 
 A word is written as it shows on the screen (9 letters at most); "SHOWN=spoken" when the speech program needs another
 spelling to say it right. The kinds make the decks (ALGORITHM): SENTENCE draws each key from the kind its place in the
@@ -42,7 +42,7 @@ KINDS = {
               HA+HA=ha ha HELP WHAT WHY WHO WHERE HOW LISTEN LOOK HURRY WAIT""",
     "ROBOT": """BEEP BOOP ERROR CORRECT WRONG TRY+AGAIN=try again SPELL SAY+IT=say it READY START STOP GO WARNING DANGER
                 ALERT SYSTEM PROGRAM DATA LOADING COMPLETE INPUT OUTPUT BINARY PIXEL SIGNAL STATIC LASER ORBIT GALAXY
-                UNIVERSE MISSION LAUNCH CONTROL SECTOR ZONE MODE LEVEL SCORE WIN LOSE GAME+OVER=game over
+                UNIVERSE VERBATIM MISSION LAUNCH CONTROL SECTOR ZONE MODE LEVEL SCORE WIN LOSE GAME+OVER=game over
                 YOU+WIN=you win YOU+LOSE=you lose PLAYER TARGET ROBOTS HUMAN MAGNETIC""",
     "NUMBER": """ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN
                  SEVENTEEN EIGHTEEN NINETEEN TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY HUNDRED THOUSAND

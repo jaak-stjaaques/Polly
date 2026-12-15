@@ -1,6 +1,6 @@
-# POLLY: say every word of the bank (tools/words.py) with a speech program and leave the recordings on the branch
+# VERBATIM: say every word of the bank (tools/words.py) with a speech program and leave the recordings on the branch
 # `speech`, for tools/encode_words.py (run by hand: Actions > words > Run workflow). The firmware's word data
-# (firmware/gen/polly_words.h) is made from them and kept in the repository; the branch can be deleted after.
+# (firmware/gen/verbatim_words.h) is made from them and kept in the repository; the branch can be deleted after.
 name: words
 
 on:

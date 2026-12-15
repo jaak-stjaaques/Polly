@@ -6,7 +6,7 @@
    python3 tools/speak_words.py espeak    eSpeak NG (espeak-ng, GPL-3.0), US English
 
 The words workflow (.github/workflows/words.yml) runs this on GitHub; tools/encode_words.py codes the WAV files as
-TMS5100 frames. The recordings are only a step on the way: POLLY keeps the frames, not the sound.
+TMS5100 frames. The recordings are only a step on the way: VERBATIM keeps the frames, not the sound.
 """
 import subprocess
 import sys
