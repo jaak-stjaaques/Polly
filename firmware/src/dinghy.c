@@ -279,11 +279,11 @@ static uint32_t echo_samples(void)
 }
 static uint32_t speed_pct(void)                 /* SPEED: 25 .. 400 % (two octaves either way of 100 %, 50 the middle) */
 {
-    return (uint32_t)(((uint64_t)100u * pitch_hz_q8(69 * 256 + ((int32_t)pat.v[PR_SPEED] - 50) * 12 * 256 / 25) + 56320u) / 112640u);
+    return (100u * pitch_hz_q8(69 * 256 + ((int32_t)pat.v[PR_SPEED] - 50) * 12 * 256 / 25) + 56320u) / 112640u;
 }
 static uint32_t chip_khz10(void)                /* THROAT: the chip's clock, in tenths of a kHz */
 {
-    return (uint32_t)(((uint64_t)80u * pitch_hz_q8(69 * 256 + ((int32_t)pat.v[PR_THROAT] - 24) * 256 / 2) + 56320u) / 112640u);
+    return (80u * pitch_hz_q8(69 * 256 + ((int32_t)pat.v[PR_THROAT] - 24) * 256 / 2) + 56320u) / 112640u;
 }
 static uint32_t bits_a_frame(void)              /* BITS: a voiced frame's bits, the low ones dropped */
 {

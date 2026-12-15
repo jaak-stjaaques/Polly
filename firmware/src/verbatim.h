@@ -287,7 +287,7 @@ static int32_t chip_sample(void)
     switch (buzz) {
     case BZ_5220: v = tms_chirp_later[pi < 51u ? pi : 51u]; break;
     case BZ_PULSE: v = pi < 2u ? 120 : pi < 4u ? -70 : 0; break;
-    case BZ_SAW: v = 52 - (int32_t)(((uint64_t)pc_q8 * 104u) / (period_q8 ? period_q8 : 1u)); break;
+    case BZ_SAW: v = 52 - (int32_t)(pc_q8 * 104u / (period_q8 ? period_q8 : 1u)); break;
     default: v = tms_chirp[pi < 51u ? pi : 51u]; break;
     }
     pc_q8 += 256u;
@@ -488,10 +488,13 @@ static void verbatim_block(int32_t *out, uint32_t frames)
         if (vc.active) {
             mode_now = vc.once ? MODE_ONESHOT : mode;
             int32_t fl = frame_q8;
-            if (l_speed) fl = (int32_t)(((int64_t)fl * (l_speed > 0 ? 32768 : 32768 - (l_speed * 3 / 4))) / (l_speed > 0 ? 32768 + l_speed * 2 : 32768));
+            if (l_speed) {                      /* (faster: up to 3 x; slower: down to 0.57 x, Q12) */
+                int32_t f12 = l_speed > 0 ? 134217728 / (32768 + l_speed * 2) : (32768 - l_speed * 3 / 4) >> 3;
+                fl = (fl >> 4) * f12 >> 8;
+            }
             if (drawl_q8 && vc.b.p && vc.b.e >= 9u) fl += (int32_t)(((int64_t)fl * drawl_q8) >> 8);
             if (fl < 64 * 256) fl = 64 * 256;
-            uint32_t dt = (uint32_t)(((uint64_t)n << 24) / (uint32_t)fl);   /* (Q16 of a frame) */
+            uint32_t dt = (n << 24) / (uint32_t)fl;   /* (Q16 of a frame) */
             uint8_t hold = mode_now == MODE_FREEZE && vc.gate && vc.idx == (int32_t)vc.vowel;
             if (!vc.ended && !hold) {
                 vc.t_q16 += dt;
@@ -513,9 +516,9 @@ static void verbatim_block(int32_t *out, uint32_t frames)
             s = vc.mean_semi + (int32_t)(((int64_t)(s - vc.mean_semi) * melody_q8) >> 8);
             int32_t midi = 45 * 256 + s + pitch_off + vc.xp + l_pitch;
             uint32_t hz = pitch_hz_q8(clampi(midi, 12 * 256, 112 * 256));
-            uint32_t chip_hz = (uint32_t)(((uint64_t)8000u * pitch_hz_q8(69 * 256 + clampi(throat_q8 + l_throat, -18 * 256, 18 * 256))) / 112640u);
+            uint32_t chip_hz = 8000u * pitch_hz_q8(69 * 256 + clampi(throat_q8 + l_throat, -18 * 256, 18 * 256)) / 112640u;
             chip_hz_pub = chip_hz;
-            period_q8 = (uint32_t)(((uint64_t)chip_hz << 16) / (hz ? hz : 1u));
+            period_q8 = (chip_hz << 16) / (hz ? hz : 1u);   /* (no 64-bit division on the chip: chip_hz < 23 kHz) */
             if (period_q8 < 2u * 256u) period_q8 = 2u * 256u;
             /* the envelope */
             uint8_t releasing = vc.ended || (!vc.gate && (mode_now == MODE_GATE || mode_now == MODE_LOOP));
@@ -541,11 +544,12 @@ static void verbatim_block(int32_t *out, uint32_t frames)
         }
         amp_pub = vc.amp;
         glitch_q16 = gl_save;
-        uint32_t inc = (uint32_t)(((uint64_t)chip_hz_pub << 16) / 44100u);
+        uint32_t inc = (chip_hz_pub << 16) / 44100u;
         int32_t amp0 = vc.amp, lvl = level_q15;
         /* the read-out's low-pass: a little under half the chip's rate */
-        int64_t x = (int64_t)chip_hz_pub * 45 / 100 * 9;   /* (2 pi fc / 44100, Q16 = fc x 9.34) */
-        int32_t lpk = clampi((int32_t)(x - ((x * x) >> 17) + ((((x * x) >> 16) * x) / 6 >> 16)), 2000, 60000);
+        int32_t x = (int32_t)chip_hz_pub * 45 / 100 * 9;   /* (2 pi fc / 44100, Q16 = fc x 9.34) */
+        int32_t x2 = (int32_t)(((int64_t)x * x) >> 16), x3 = (int32_t)(((int64_t)x2 * x) >> 16);
+        int32_t lpk = clampi(x - (x2 >> 1) + x3 / 6, 2000, 60000);   /* (1 - e^-x, Q16) */
 
         int32_t rsize = rev_size_q15, rmix = rev_mix_q15;
         int32_t rfb = 22938 + (int32_t)(((int64_t)rsize * 8520) >> 15);
