@@ -173,8 +173,9 @@ LFO again: on / off.
 
 Hold some keys: the ARP says their words one after another, at the tempo. The page shows them in the order it says
 them, the one being said in amber. **PATTERN** (UP, DOWN, UP DOWN, RANDOM, AS PLAYED: up and down are along the
-keyboard), **RATE** (1/4 .. 1/32, triplets), **RANGE** (1 to 3: the same words again an octave higher, in blue),
-**GATE** (how much of each step the word may speak, in GATE mode).
+keyboard), **RATE** (1 BAR, 1/2 D, 1/2, 1/4 D, 1/4, 1/8 D, 1/4 T, 1/8, 1/8 T, 1/16, 1/16 T, 1/32), **RANGE** (1 to 3: the same words again an octave higher, in blue),
+**GATE** (how much of each step the word may speak, in GATE mode). The ARP says the words the keys have **now**: hold
+HOME while it plays (LATCH) and it goes on with the new words.
 
 ARP again: on / off. **Hold ARP: LATCH**: the words keep coming when you let go, both hands free for the knobs. Play
 new keys (after letting go of all of them) and they replace the old ones.
@@ -184,8 +185,10 @@ new keys (after letting go of all of them) and they replace the old ones.
 <p align="center"><img src="screenshots/seq.png" width="320" alt="SEQ playing: THEIR RED MUSEUM _ HATES MY, the word playing in amber; RATE, GATE, LENGTH, MOTION"></p>
 
 **Words.** Press **REC** with the transport stopped and play keys one by one (**SEL**: a rest, shown as _). Press REC
-again to finish. **PLAY** says them, one word a step. The SEQ keeps the **words**, not the keys: hold HOME for new words
-and your sentence stays the same. With the transport running, REC records over the step that is playing.
+again to finish. **PLAY** says them, one word a step. The SEQ keeps the **keys**, not the words: **hold HOME** and the
+same SEQ says the keys' new words, a new random sentence on the same rhythm. With the SENTENCE deck, a SEQ that goes
+down a column stays a sentence however many times you draw (THE / GREEN / PARROT / EATS... becomes MY / RUSTY / WHALE /
+COUNTS...). With the transport running, REC records over the step that is playing.
 
 **Motion.** With **PLAY running**, press **REC**, then turn knobs on any page: every knob you turn is recorded into a
 **motion lane** and played back on every pass. Up to **4 lanes**, drawn under the sentence. Turn a recorded knob
@@ -193,7 +196,7 @@ without REC: you play it by hand until the loop comes round. **Hold REC: clear t
 
 | Knob | |
 | --- | --- |
-| 1 **RATE** | 1/8, 1/16, 1/32 (a word a step) |
+| 1 **RATE** | A word a step: 1 BAR, 1/2 D, 1/2, 1/4 D, 1/4, 1/8 D, 1/4 T, 1/8, 1/8 T, 1/16, 1/16 T, 1/32 (D: dotted, one and a half; T: a triplet) |
 | 2 **GATE** | How long each step may speak (in GATE mode) |
 | 3 **LENGTH** | Steps (1 .. 32) |
 | 4 **MOTION** | OFF, HALF, AS RECORDED, DOUBLE, BACKWARDS |

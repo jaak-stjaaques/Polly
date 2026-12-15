@@ -329,14 +329,21 @@ static int32_t lfo_value(uint32_t ph)           /* -32767 .. 32767 */
 /* ---- the ARP (in the ISR: on the clock's ticks while it runs, else on its own grid at the tempo) */
 enum { AP_UP, AP_DOWN, AP_UPDOWN, AP_RANDOM, AP_ORDER, ARP_PATTERNS };
 static const char *const arp_pattern_names[ARP_PATTERNS] = {"UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"};
-static const uint8_t arp_div[] = {24, 16, 12, 8, 6, 4, 3};      /* ticks of 24 a quarter */
-static const char *const arp_rate_names[] = {"1/4", "1/4 T", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"};
+/* the ARP's and the SEQ's RATE: from a bar to 1/32 (D: dotted, one and a half; T: a triplet), in ticks of 24 a quarter */
+static const uint8_t arp_div[] = {96, 72, 48, 36, 24, 18, 16, 12, 8, 6, 4, 3};
+static const char *const arp_rate_names[] = {"1 BAR", "1/2 D", "1/2", "1/4 D", "1/4", "1/8 D", "1/4 T", "1/8", "1/8 T",
+                                             "1/16", "1/16 T", "1/32"};
+#define RATE_8TH 7u                             /* (1/8: where both start) */
 #define ARP_RATES (sizeof arp_div)
 #define HELD_MAX 16u
 /* the held keys, as played (main loop): their place on the keyboard (low to high), their word, their transposition */
-static struct { uint8_t key[HELD_MAX]; uint16_t word[HELD_MAX]; int16_t pitch[HELD_MAX]; uint8_t n; } held_pub;
+static struct { uint8_t key[HELD_MAX]; int16_t pitch[HELD_MAX]; uint8_t n; } held_pub;
+/* the word on each key (the main loop copies it in): the ARP and the SEQ say a key's word as it is now, so new words on
+ * the keys (HOLD HOME) make a new sentence of the same SEQ */
+#define KEYS_N 27u
+static volatile uint16_t key_word[KEYS_N];
 static volatile uint32_t held_seq;
-static volatile uint32_t arp_on, arp_pattern, arp_rate = 4, arp_octaves = 1, arp_gate_q8 = 128;
+static volatile uint32_t arp_on, arp_pattern, arp_rate = RATE_8TH, arp_octaves = 1, arp_gate_q8 = 128;
 static uint32_t arp_pos, arp_rnd = 0x2545F491u, arp_grid, arp_last_clk = ~0u, arp_gate_left;
 static uint8_t arp_note_on;
 static uint32_t arp_sounding;
@@ -361,16 +368,16 @@ static void arp_fire(void)
     }
     arp_pos++;
     uint8_t k = idx[i % n];
-    arp_sounding = held_pub.word[k];
+    arp_sounding = key_word[held_pub.key[k] % KEYS_N];
     voice_on(arp_sounding, held_pub.pitch[k] + (int32_t)(i / n) * 3072);   /* (RANGE: the same words an octave up) */
     arp_note_on = 1;
     arp_step_pub = (int32_t)i;
 }
 
-/* ---- the SEQ: 32 steps, a word each (0 = a rest; else the word + 1), played while the transport runs */
+/* ---- the SEQ: 32 steps, a key each (0 = a rest; else the key + 1): it says the key's word as it is now */
 #define SEQ_MAX 32u
-static struct { uint16_t word[SEQ_MAX]; uint8_t n; } seq;   /* (the main loop writes; the ISR reads) */
-static volatile uint32_t seq_rate = 4, seq_gate_q8 = 160;
+static struct { uint8_t key[SEQ_MAX]; uint8_t n; } seq;   /* (the main loop writes; the ISR reads) */
+static volatile uint32_t seq_rate = RATE_8TH, seq_gate_q8 = 160;
 static volatile int32_t seq_xp;                 /* GLO: the keys transpose the SEQ (Q8) */
 static volatile int32_t seq_step_pub = -1;
 static uint8_t seq_note_on;
@@ -391,7 +398,7 @@ static void seq_arp_block(uint32_t n)
     }
     static uint8_t had_notes;
     uint8_t notes = held_pub.n != 0 && arp_on;
-    if (notes && !had_notes) { arp_pos = 0; arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; tick = 0; }
+    if (notes && !had_notes) { arp_pos = 0; if (!clk_run) arp_grid = 0; arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; tick = 0; }
     if (!notes && had_notes && arp_note_on) { voice_off(arp_sounding); arp_note_on = 0; arp_step_pub = -1; }
     had_notes = notes;
     if (notes && tick) { arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; }
@@ -404,8 +411,8 @@ static void seq_arp_block(uint32_t n)
             seq_last_step = abs;
             if (seq_note_on) { voice_off(seq_sounding); seq_note_on = 0; }
             seq_step_pub = (int32_t)s;
-            if (seq.word[s] && seq.word[s] <= NWORDS) {
-                seq_sounding = seq.word[s] - 1u;
+            if (seq.key[s] && seq.key[s] <= KEYS_N) {
+                seq_sounding = key_word[seq.key[s] - 1u];
                 voice_on(seq_sounding, seq_xp);
                 seq_note_on = 1;
                 seq_gate_left = 110250u * per / bpm * seq_gate_q8 >> 8;

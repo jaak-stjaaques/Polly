@@ -226,7 +226,7 @@ static void defaults_into(patch_t *p)
     p->v[PR_ATK] = 0; p->v[PR_REL] = 10; p->v[PR_MODE] = MODE_ONESHOT; p->v[PR_DRAWL] = 0;
     p->v[PR_SPACE] = 40; p->v[PR_REVERB] = 14; p->v[PR_ECHO_TIME] = 2; p->v[PR_ECHO] = 0;
     p->v[PR_LFO_TGT] = LT_PITCH; p->v[PR_LFO_RATE] = 50; p->v[PR_LFO_DEPTH] = 10; p->v[PR_LFO_SHAPE] = LS_SINE;
-    p->v[PR_ARP_PAT] = AP_UP; p->v[PR_ARP_RATE] = 2; p->v[PR_ARP_OCT] = 1; p->v[PR_ARP_GATE] = 90;
+    p->v[PR_ARP_PAT] = AP_UP; p->v[PR_ARP_RATE] = RATE_8TH; p->v[PR_ARP_OCT] = 1; p->v[PR_ARP_GATE] = 90;
 }
 
 static void factory_patch(uint8_t i, patch_t *p)
@@ -267,11 +267,9 @@ static uint32_t lfo_mhz(void)                   /* 0.02 .. 10 Hz, in thousandths
     return ((20u * (exp2_q30[e % 768u] >> 14)) >> 16) << oct;
 }
 static uint32_t bpm_now(void) { uint32_t b = (clock_bpm10() + 5u) / 10u; return b < 30u ? 30u : b > 300u ? 300u : b; }
-static const uint8_t seq_div_ix[] = {2, 4, 6};  /* SEQ RATE: 1/8, 1/16, 1/32 (arp_div's) */
-static const char *const seq_rate_names[] = {"1/8", "1/16", "1/32"};
 enum { MO_OFF, MO_HALF, MO_ONE, MO_DOUBLE, MO_BACK, MOTION_SPEEDS };
 static const char *const motion_names[MOTION_SPEEDS] = {"OFF", "HALF", "AS RECORDED", "DOUBLE", "BACKWARDS"};
-static struct { uint8_t rate, gate, motion, pad; } seqset = {0, 90, MO_ONE, 0};
+static struct { uint8_t rate, gate, motion, pad; } seqset = {RATE_8TH, 90, MO_ONE, 0};   /* (RATE: arp_div's) */
 static uint32_t echo_samples(void)
 {
     uint32_t s = 2646000u / bpm_now() * echo_quarters_q8[pat.v[PR_ECHO_TIME] % ECHO_TIMES] >> 8;
@@ -329,7 +327,8 @@ static void sound_publish(void)
     arp_rate = pat.v[PR_ARP_RATE];
     arp_octaves = pat.v[PR_ARP_OCT];
     arp_gate_q8 = pat.v[PR_ARP_GATE] * 256u / 100u;
-    seq_rate = seq_div_ix[seqset.rate % 3u];
+    seq_rate = seqset.rate % ARP_RATES;
+    for (uint32_t k = 0; k < NKEYS; k++) key_word[k] = set.keymap[k];
     seq_gate_q8 = seqset.gate * 256u / 100u;
     seq_xp = set.xpose * 256;
     fx_bpm = bpm;
@@ -347,7 +346,6 @@ static void held_publish(void)
     held_pub.n = 0;
     for (uint8_t i = 0; i < held_n; i++) {
         held_pub.key[i] = held_key[i];
-        held_pub.word[i] = set.keymap[held_key[i] % NKEYS];
         held_pub.pitch[i] = (int16_t)(set.xpose * 256);
     }
     held_pub.n = held_n;
@@ -398,7 +396,7 @@ static void remember(uint32_t word)
 }
 static void say_again(uint8_t back) { again_n = said_n; again_pos = 0; again_back = back; again_at = 0; said_at = fm1_ms; }
 
-static void seq_record(uint32_t word);
+static void seq_record(uint32_t key);
 static void play_key(uint8_t on, uint8_t key)   /* a key (or MIDI), through the ARP when it is on */
 {
     key %= NKEYS;
@@ -409,7 +407,7 @@ static void play_key(uint8_t on, uint8_t key)   /* a key (or MIDI), through the 
     if (pat.v[PR_ARP_ON]) arp_take(on, key);
     else ev_send(on ? EV_ON : EV_OFF, word, 0);
     if (on) remember(word);
-    if (on && rec_on) seq_record(word);
+    if (on && rec_on) seq_record(key);
 }
 
 static void all_off(void)
@@ -427,12 +425,12 @@ static void say(const char *text) { message = text; message_at = fm1_ms; }
 
 /* ---------------------------------------------------------------------------------------------------- SEQ */
 static uint8_t rec_fresh;
-static void seq_record(uint32_t word)           /* (word: NWORDS for a rest) */
+static void seq_record(uint32_t key)            /* (key: NKEYS for a rest) */
 {
-    uint16_t v = word < NWORDS ? (uint16_t)(word + 1u) : 0;
-    if (clk_run && seq.n && seq_step_pub >= 0) { seq.word[seq_step_pub % seq.n] = v; return; }
+    uint8_t v = key < NKEYS ? (uint8_t)(key + 1u) : 0;
+    if (clk_run && seq.n && seq_step_pub >= 0) { seq.key[seq_step_pub % seq.n] = v; return; }
     if (rec_fresh) { seq.n = 0; rec_fresh = 0; }
-    if (seq.n < SEQ_MAX) { seq.word[seq.n] = v; seq.n++; }
+    if (seq.n < SEQ_MAX) { seq.key[seq.n] = v; seq.n++; }
 }
 
 /* ---------------------------------------------------------------------------------------------- MOTION
@@ -522,7 +520,7 @@ static void live_note(uint32_t on, uint32_t note, uint32_t vel)
     if (pat.v[PR_ARP_ON]) arp_take((uint8_t)on, key);
     else ev_send(on ? EV_ON : EV_OFF, set.keymap[key], 0);
     if (on) { last_key = key; remember(set.keymap[key]); }
-    if (on && rec_on) seq_record(set.keymap[key]);
+    if (on && rec_on) seq_record(key);
 }
 static void live_panic(void) { all_off(); }
 static void midi_cc(uint32_t n, uint32_t v)
@@ -957,11 +955,11 @@ static void draw_seq_pic(void)
     } else {
         int32_t x = 0, y = 0;
         for (uint32_t i = 0; i < seq.n; i++) {
-            const char *s = seq.word[i] ? word_name(seq.word[i] - 1u) : "_";
+            const char *s = seq.key[i] ? word_name(set.keymap[(seq.key[i] - 1u) % NKEYS]) : "_";
             int32_t tw = text_w(&UI_SMALL, s);
             if (x + tw > (int32_t)UI_WIDTH) { x = 0; y += 13; if (y > 22) break; }
             uint8_t cur = seq_step_pub == (int32_t)i;
-            cv_text(x, y, &UI_SMALL, s, cur ? C_AMBER : seq.word[i] ? C_INK : C_OFF, C_BG);
+            cv_text(x, y, &UI_SMALL, s, cur ? C_AMBER : seq.key[i] ? C_INK : C_OFF, C_BG);
             x += tw + 7;
         }
     }
@@ -987,7 +985,7 @@ static void draw_seq_pic(void)
 static void draw_seq_rows(void)
 {
     char v[16];
-    ui_row(0, "RATE", seq_rate_names[seqset.rate % 3u], C_GREEN);
+    ui_row(0, "RATE", arp_rate_names[seqset.rate % ARP_RATES], C_GREEN);
     fmt(v, seqset.gate, "%");
     ui_row(1, "GATE", v, C_GREEN);
     fmt(v, seq.n, seq.n == 1u ? " WORD" : " WORDS");
@@ -1070,7 +1068,7 @@ static void edit_page(uint8_t page, const int32_t s[4])
             continue;
         }
         if (page == P_SEQ) {
-            if (k == 0) seqset.rate = (uint8_t)step_clamp(seqset.rate, s[k], 0, 2);
+            if (k == 0) seqset.rate = (uint8_t)step_clamp(seqset.rate, s[k], 0, ARP_RATES - 1);
             if (k == 1) seqset.gate = (uint8_t)step_clamp(seqset.gate, s[k] * 5, 5, 100);
             if (k == 2 && seq.n) seq.n = (uint8_t)step_clamp(seq.n, s[k], 1, SEQ_MAX);
             if (k == 3) seqset.motion = (uint8_t)step_clamp(seqset.motion, s[k], 0, MOTION_SPEEDS - 1);
@@ -1156,9 +1154,9 @@ static uint32_t page_state(uint8_t page)
         for (uint32_t i = 0; i < 10u; i++) MIX(k_pub[i] >> 4);
         break;
     case P_LFO: MIX(lfo_ph_pub >> 25); break;
-    case P_ARP: MIX(held_seq); MIX(arp_step_pub); break;
+    case P_ARP: MIX(held_seq); MIX(arp_step_pub); for (uint32_t i = 0; i < held_n; i++) MIX(set.keymap[held_key[i] % NKEYS]); break;
     case P_SEQ:
-        MIX(seq.n); MIX(seq_step_pub); MIX(rec_on); for (uint32_t i = 0; i < seq.n; i++) MIX(seq.word[i]);
+        MIX(seq.n); MIX(seq_step_pub); MIX(rec_on); for (uint32_t i = 0; i < seq.n; i++) MIX(set.keymap[(seq.key[i] + 26u) % NKEYS] ^ seq.key[i] << 12);
         MIX(motion_pos() >> 8);
         for (uint32_t i = 0; i < LANES; i++) { MIX(lane[i].id); MIX(lane[i].suspended); if (lane[i].id != 0xFF) for (uint32_t k = 0; k < PTS; k++) MIX(lane[i].pt[k]); }
         break;
@@ -1304,7 +1302,7 @@ static void app_main(void)
                     say(rec_on ? (clk_run ? "REC: TURN KNOBS, PLAY WORDS" : "REC: PLAY THE WORDS") : "RECORDED");
                 }
                 if (i == BTN_SEL) {
-                    if (rec_on && !clk_run) { seq_record(NWORDS); say("A REST"); }
+                    if (rec_on && !clk_run) { seq_record(NKEYS); say("A REST"); }
                     else if (said_n) { say_again(0); say("SAY IT AGAIN"); }
                     else say("PLAY SOME WORDS FIRST");
                 }

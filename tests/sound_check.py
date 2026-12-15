@@ -11,6 +11,8 @@ chip on its own (tests/say_words.c).
   NEW WORDS hold HOME: the first key says another word than before
   AGAIN     three words, then SEL: the same three again, as long as the first time; hold SEL: the other way round
   MODES     a short tap: ONE SHOT says the whole word, GATE stops it; held 2 s: FREEZE and LOOP keep going, then stop
+  RATE      the ARP at 1 BAR (100 BPM): a word every 2.4 s; the SEQ at 1 BAR: a step every 2.4 s
+  SENTENCES a SEQ of three keys, then hold HOME: the same SEQ says other words (the keys' new ones)
   SPEED     SPEED 25 %: a word takes about four times as long as at 100 %
   PITCH     OCT+ : the buzz an octave up (the voiced part's period halved)
   SOUNDS    every factory voice, a phrase: LEVEL (RMS while it speaks), PEAK, DC
@@ -168,6 +170,48 @@ def modes():
         check(2.1 < end < 3.4 and sounding(c, 0.6, 2.3) > 1.2, f"{name}: held 2 s, it speaks till {end:.2f} s")
 
 
+def onsets(a, t0, t1, floor=250):
+    """where a word starts: 10 ms windows going over the floor after 150 ms of quiet"""
+    w = int(FS * 0.01)
+    out, quiet = [], 15
+    for i in range(int(t0 * FS), int(t1 * FS) - w, w):
+        if rms(a[i:i + w]) > floor:
+            if quiet >= 15:
+                out.append(i / FS)
+            quiet = 0
+        else:
+            quiet += 1
+    return out
+
+
+def rate():
+    print("RATE")
+    a = run("arp_bar", DRY + ["300 btn 10", "320 btn 10", f"340 enc {K2} -20", "400 keys 0x1", "8000 keys 0"], 8000)
+    on = onsets(a, 0.3, 7.9)
+    gaps = [round(y - x, 2) for x, y in zip(on, on[1:])]
+    check(len(gaps) >= 2 and all(abs(g - 2.4) < 0.05 for g in gaps), f"ARP 1 BAR: words {gaps} s apart (want 2.4)")
+    b = run("seq_bar", DRY + ["300 btn 11", f"320 enc {K1} -20", "400 btn 13", "500 keys 0x1", "600 keys 0", "700 keys 0x1",
+                              "800 keys 0", "900 btn 13", "1000 btn 12", "9000 btn 12"], 9000)
+    on = onsets(b, 1.0, 8.9)
+    gaps = [round(y - x, 2) for x, y in zip(on, on[1:])]
+    check(len(gaps) >= 2 and all(abs(g - 2.4) < 0.08 for g in gaps), f"SEQ 1 BAR: steps {gaps} s apart (want 2.4)")
+
+
+def sentences():
+    print("SENTENCES")
+    rec = ["300 btn 11", f"320 enc {K1} -2", "400 btn 13", "500 keys 0x1", "600 keys 0", "700 keys 0x2", "800 keys 0",
+           "900 keys 0x4", "1000 keys 0", "1100 btn 13"]
+    a = run("sent_a", DRY + rec + ["1500 btn 12", "4500 btn 12"], 5000)
+    b = run("sent_b", DRY + rec + ["1200 btndown 8", "2000 btnup 8", "2100 btn 11", "2500 btn 12", "5500 btn 12"], 6000)
+    x, y = seg(a, 1.5, 4.5), seg(b, 2.5, 5.5)
+    pa, pb = [round(sounding(a, 1.5 + k, 2.5 + k), 2) for k in range(3)], [round(sounding(b, 2.5 + k, 3.5 + k), 2) for k in range(3)]
+    n = min(len(x), len(y))
+    dot = sum(x[i] * y[i] for i in range(0, n, 3))
+    nx, ny = math.sqrt(sum(v * v for v in x[:n:3])), math.sqrt(sum(v * v for v in y[:n:3]))
+    corr = dot / (nx * ny) if nx and ny else 1
+    check(rms(y) > 300 and corr < 0.5, f"the same SEQ after HOLD HOME: other words (alike {corr:.2f}; lengths {pa} -> {pb})")
+
+
 def speed():
     print("SPEED")
     a = run("normal", DRY + ["400 keys 0x1", "500 keys 0"], 3000)
@@ -216,7 +260,7 @@ def worst():
 
 if __name__ == "__main__":
     build()
-    for f in (words, boot, keys, new_words, again, modes, speed, pitch, sounds, worst):
+    for f in (words, boot, keys, new_words, again, modes, rate, sentences, speed, pitch, sounds, worst):
         f()
     print("SOUND CHECK PASSED" if not fails else f"SOUND CHECK: {len(fails)} FAILED")
     sys.exit(1 if fails else 0)

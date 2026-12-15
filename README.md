@@ -34,8 +34,10 @@ play notes.
 - **The bends**, circuit bending without a soldering iron: GLITCH (bits flip as the chip reads a frame), STUTTER,
   BACKWARDS, BUZZ (the TMS5100's chirp, the TMS5220's, a pulse, a saw).
 - **ENV**: ATTACK, RELEASE, MODE (ONE SHOT, GATE, **FREEZE**: hold the key and the vowel holds, LOOP), DRAWL.
-- A reverb and a tempo echo, an LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), a 32‑step SEQ of words
-  with 4 lanes of recorded knob moves, 8 voices and 8 USER slots. Every button does what it says; one page each.
+- **Random sentences**: the SEQ (32 steps) and the ARP say the words the keys have *now*, so HOLD HOME turns the same
+  SEQ into a new sentence. Their RATE goes from 1 BAR to 1/32, dotted and triplets too.
+- A reverb and a tempo echo, an LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), 4 lanes of recorded knob
+  moves, 8 voices and 8 USER slots. Every button does what it says; one page each.
 - **Dinghy inside**: MIDI clock sync, MIDI in and out, USB audio, FM‑1 Mirror, the backup page.
 
 [Read the operator manual](docs/OPERATOR-MANUAL.md) · [Credits and licenses](LICENSING.md) · [Changelog](CHANGELOG.md)
