@@ -1,0 +1,26 @@
+# POLLY: say every word of the bank (tools/words.py) with a speech program and keep the recordings as an artifact, for
+# tools/encode_words.py (run by hand: Actions > words > Run workflow). The firmware's word data
+# (firmware/gen/polly_words.h) is made from these and kept in the repository.
+name: words
+
+on:
+  workflow_dispatch:
+
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Speech programs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q espeak-ng
+          sudo apt-get install -y -q libttspico-utils || echo "no pico"
+      - name: Say the words
+        run: |
+          if command -v pico2wave; then python3 tools/speak_words.py pico; fi
+          python3 tools/speak_words.py espeak
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speech
+          path: build/speech
