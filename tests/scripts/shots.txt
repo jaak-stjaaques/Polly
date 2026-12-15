@@ -1,0 +1,65 @@
+# The screenshots of docs/screenshots and the hub card: tests/run_host.sh tests/scripts/shots.txt (VERBATIM)
+# boot 900, home 2550 (a word being said), new words 3900 (spinning) 4500, throat 5000, bend 5700, env 6300, fx 6800,
+# lfo 7400, arp 8600, seq 12600, glo 13300
+# buttons: 0 OCT- 1 OCT+ 2 FX 3 SEL 4 ENV 5 LFO 6 EDIT 7 GLO 8 HOME 9 SAVE 10 ARP 11 SEQ 12 PLAY 13 REC
+# encoders: 0 SELECT 1 ALGORITHM 2..5 KNOB1..4 6 PRESETS
+# keys: bit 0 = the first key (F3), bit 8 = the 9th, bit 9 = the 10th (the second column)
+900 shot
+2000 keys 0x1
+2100 keys 0
+2300 keys 0x4
+2400 keys 0
+2550 shot
+3000 btndown 8
+3800 btnup 8
+3900 shot
+4500 shot
+4600 btn 6
+4750 keys 0x2
+4850 keys 0
+5000 shot
+5100 btn 6
+5300 keys 0x8
+5400 keys 0
+5450 enc 2 6
+5700 shot
+5800 btn 4
+5900 enc 4 1
+6300 shot
+6400 btn 2
+6500 enc 5 15
+6800 shot
+6900 btn 5
+7000 btn 5
+7100 enc 4 15
+7400 shot
+7500 btn 10
+7600 btn 10
+7700 keys 0x15
+8600 shot
+8700 keys 0
+8800 btn 10
+8900 btn 10
+9000 btn 11
+9100 btn 13
+9200 keys 0x1
+9300 keys 0
+9400 keys 0x2
+9500 keys 0
+9600 keys 0x4
+9700 keys 0
+9800 btn 3
+9900 keys 0x8
+10000 keys 0
+10100 keys 0x200
+10200 keys 0
+10300 btn 13
+10400 btn 12
+12600 shot
+12700 btn 12
+12800 btn 7
+12900 keys 0x200
+13000 keys 0
+13300 shot
+13400 btn 8
+14000 end
