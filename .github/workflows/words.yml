@@ -1,6 +1,6 @@
-# POLLY: say every word of the bank (tools/words.py) with a speech program and keep the recordings as an artifact, for
-# tools/encode_words.py (run by hand: Actions > words > Run workflow). The firmware's word data
-# (firmware/gen/polly_words.h) is made from these and kept in the repository.
+# POLLY: say every word of the bank (tools/words.py) with a speech program and leave the recordings on the branch
+# `speech`, for tools/encode_words.py (run by hand: Actions > words > Run workflow). The firmware's word data
+# (firmware/gen/polly_words.h) is made from them and kept in the repository; the branch can be deleted after.
 name: words
 
 on:
@@ -9,6 +9,8 @@ on:
 jobs:
   speak:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Speech programs
@@ -20,7 +22,10 @@ jobs:
         run: |
           if command -v pico2wave; then python3 tools/speak_words.py pico; fi
           python3 tools/speak_words.py espeak
-      - uses: actions/upload-artifact@v4
-        with:
-          name: speech
-          path: build/speech
+      - name: The recordings on the branch `speech`
+        run: |
+          cd build/speech
+          git init -q -b speech
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "the words, spoken"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" speech
