@@ -25,7 +25,7 @@ VERBATIM is that chip in the FM-1, with **a word on every key**.
  a key ─► its WORD (585 in memory, 27 on the keys: HOLD HOME, DECK)
             │  frame by frame, 40 a second (SPEED, SING, STUTTER, BACKWARDS, GLITCH)
             ▼
-   ENERGY, PITCH (+ PITCH, MELODY, OCT; or the ARP's NOTES, GLIDE, VIBRATO), BUZZ or HISS (VOICING, BUZZ), K1..K10 (MOUTH, BITS)
+   ENERGY, PITCH (+ PITCH, OCT, VIBRATO; or the ARP's NOTES, GLIDE), BUZZ or HISS (VOICING, BUZZ), K1..K10 (MOUTH, BITS)
             │
    buzz / hiss ─► the 10-stage lattice (THROAT: the chip's clock) ─► ENV ─► SPACE ─► ECHO ─► LIMITER ─► out
 ```
@@ -74,7 +74,7 @@ VERBATIM's words were said by a speech program, cut into 25 ms frames and coded 
 | **SELECT** | Changes the word on the last key you played, through the whole bank, one word a click (it says each one). |
 | **ALGORITHM** | The **DECK**: where the words come from. Turning it deals 27 words from the new deck. |
 | **PRESETS** | The voices: 8 factory, 8 USER |
-| **Knobs 1–4** | The four rows of the page (on HOME: PITCH, SPEED, MELODY, VIBRATO) |
+| **Knobs 1–4** | The four rows of the page (on HOME: PITCH, SPEED, VIB SPEED, VIBRATO) |
 
 ## HOME: the words
 
@@ -90,8 +90,8 @@ to 18, the third keys 19 to 27. A word on a **black key** is blue, with a blue m
 | --- | --- |
 | 1 **PITCH** | The voice up or down, in semitones (AS SPOKEN in the middle). |
 | 2 **SPEED** | 25 % to 400 %: the frames go slower or faster. The pitch does not change (the chip can do that: the speed is how fast it reads frames, the pitch is the buzz inside them). |
-| 3 **MELODY** | The word's own tune. **FLAT**: a robot on one note. **AS SPOKEN** (the middle). **SING-SONG**: the ups and downs twice as wide. |
-| 4 **VIBRATO** | How wide a vibrato (up to 0.6 of a semitone either way, at 5.6 Hz). It waits: it comes in a quarter of a second into a word or a sung note, as a singer's does. |
+| 3 **VIB SPEED** | How fast the vibrato goes: 2 to 9 Hz (5.5 Hz in the middle, a singer's). |
+| 4 **VIBRATO** | How wide a vibrato (up to 0.6 of a semitone either way, at VIB SPEED). It waits: it comes in a quarter of a second into a word or a sung note, as a singer's does. |
 
 HOME shows the words, so a knob's value shows on the hint line at the bottom as you turn it.
 
@@ -254,7 +254,7 @@ voice of the SEQ and the ARP (C: as spoken; up to 5 semitones up or 6 down).
 ## MIDI
 
 Notes in (on MIDI CH) say the word of the key they fall on: F3 is the first key, and every 27 notes the keys come round
-again. The keys go out as notes (F3 upward). **CC 20** PITCH, **21** SPEED, **22** MELODY, **23** THROAT, **24** MOUTH,
+again. The keys go out as notes (F3 upward). **CC 20** PITCH, **21** SPEED, **22** VIB SPEED, **23** THROAT, **24** MOUTH,
 **25** VOICING, **26** BITS, **27** GLITCH, **28** STUTTER, **CC 80** (127): new words. CC 1: the LFO's depth. CC 7: the
 volume. Program change: the voice. With the ARP on NOTES, the keys of its page go out as the notes they sing. Clock in: the tempo and the transport (SYNC AUTO).
 

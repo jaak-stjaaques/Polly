@@ -72,6 +72,7 @@ static volatile int32_t melody_q8 = 256;        /* the word's tune: 0 flat, 256 
 static volatile int32_t frame_q8 = 1102 * 256;  /* SPEED: a frame's length in output samples (Q8): 25 ms */
 static volatile uint32_t sing_amt = 0;          /* SING: 0 off; 1..100: a word holds its vowel to fill that much of its note */
 static volatile int32_t vib_depth_q8 = 0;       /* VIBRATO: how wide (Q8 semitones), once a note is held a moment */
+static volatile uint32_t vib_inc = 535625u;     /* VIB SPEED: the vibrato's phase a sample (2^32 a turn; 5.5 Hz) */
 /* SINGING: the ARP playing NOTES sets the pitch every word is sung on (the word's own tune flat), GLIDE slides to it */
 static volatile uint32_t sing_on;               /* the ARP plays notes and has some: words are sung */
 static volatile int32_t sing_target;            /* the ARP's note now (Q8, MIDI) */
@@ -533,7 +534,7 @@ static void verbatim_block(int32_t *out, uint32_t frames)
         uint32_t sing_now = sing_on;
         if (sing_now) sung += (int32_t)(((int64_t)(sing_target - sung) * glide_k) >> 16);
         sung_pub = sing_now ? sung : -1;
-        vib_ph += 8570000u * n / 16u;           /* (5.6 Hz) */
+        vib_ph += vib_inc * n;
         vib_age++;
         int32_t vib_in = vib_age < 690u ? 0 : vib_age < 1517u ? (int32_t)(vib_age - 690u) * 256 / 827 : 256;   /* (after 0.25 s, over 0.3 s) */
         int32_t vib_now = vib_depth_q8 ? ((sinq(vib_ph) * vib_depth_q8 >> 15) * vib_in) >> 8 : 0;

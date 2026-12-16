@@ -260,7 +260,7 @@ def speed():
 
 def pitch():
     print("PITCH")
-    # the voice flat (MELODY 0), all buzz (VOICING full), a long word: the period of the buzz, then OCT+
+    # all buzz (VOICING full), a long word: the period of the buzz, then OCT+
     base = DRY + [f"220 enc {K3} -25", "240 btn 6", f"260 enc {K3} 25", "280 btn 8"]
     a = run("pitch0", base + ["400 keys 0x1", "500 keys 0"], 2500)
     b = run("pitch1", base + ["300 btn 1", "400 keys 0x1", "500 keys 0"], 2500)

@@ -3,7 +3,7 @@
  * 600 words in memory, coded the way the chip reads them. Hold HOME and 27 new words are drawn at random; play them in
  * any order and the FM-1 says them, then bend the chip until the words come out as gibberish. Not for notes.
  *
- *   HOME  the 27 words, as they sit on the keys (three columns of nine). Knobs: PITCH, SPEED, MELODY, VIBRATO.
+ *   HOME  the 27 words, as they sit on the keys (three columns of nine). Knobs: PITCH, SPEED, VIB SPEED, VIBRATO.
  *         Hold HOME: 27 new words. ALGORITHM: the DECK they are drawn from. SELECT: the last key's word, by hand
  *   EDIT  THROAT (THROAT, MOUTH, VOICING, BITS); EDIT again: BEND (GLITCH, STUTTER, BACKWARDS, BUZZ)
  *   ENV   how a key says its word: ATTACK, RELEASE, MODE (ONE SHOT, GATE, FREEZE, LOOP), SING (the vowel fills the note)
@@ -155,7 +155,7 @@ enum {
     PR_SPACE, PR_REVERB, PR_ECHO_TIME, PR_ECHO,
     PR_LFO_TGT, PR_LFO_RATE, PR_LFO_DEPTH, PR_LFO_SHAPE, PR_LFO_ON,
     PR_ARP_PAT, PR_ARP_RATE, PR_ARP_OCT, PR_ARP_GATE, PR_ARP_ON, PR_ARP_LATCH,
-    PR_GLIDE, PR_LEVEL,
+    PR_GLIDE, PR_LEVEL, PR_VIB_SPEED,
     NPARAM
 };
 static const char *const echo_time_names[] = {"1/16", "1/8", "1/8 D", "1/4", "1/4 D", "1/2"};
@@ -212,7 +212,7 @@ static const uint8_t factory_diff[FACTORY][40] = {
 };
 
 static struct { uint32_t magic; patch_t user[USERS]; } store;
-#define PRESET_MAGIC 0x34425256u                /* "VRB4" (the reverb and the echo back: the voices' layout changed) */
+#define PRESET_MAGIC 0x35425256u                /* "VRB5" (VIB SPEED: the voices' layout changed) */
 #define PRESET_BLOB 0u
 static uint8_t preset, last_user = FACTORY;
 
@@ -234,7 +234,7 @@ static void defaults_into(patch_t *p)
 {
     for (uint32_t k = 0; k < sizeof p->pad; k++) p->pad[k] = 0;
     for (uint32_t k = 0; k < NPARAM; k++) p->v[k] = 0;
-    p->v[PR_PITCH] = 24; p->v[PR_SPEED] = 50; p->v[PR_MELODY] = 50; p->v[PR_VIBRATO] = 0; p->v[PR_LEVEL] = 80;
+    p->v[PR_PITCH] = 24; p->v[PR_SPEED] = 50; p->v[PR_MELODY] = 50; p->v[PR_VIBRATO] = 0; p->v[PR_LEVEL] = 80; p->v[PR_VIB_SPEED] = 50;
     p->v[PR_GLIDE] = 40;
     p->v[PR_THROAT] = 24; p->v[PR_MOUTH] = 8; p->v[PR_VOICING] = 50; p->v[PR_BITS] = 100;
     p->v[PR_BUZZ] = BZ_5100;
@@ -281,6 +281,7 @@ static uint32_t lfo_mhz(void)                   /* 0.02 .. 10 Hz, in thousandths
     uint32_t e = pat.v[PR_LFO_RATE] * 9u * 768u / 100u, oct = e / 768u;
     return ((20u * (exp2_q30[e % 768u] >> 14)) >> 16) << oct;
 }
+static uint32_t vib_mhz(void) { return 2000u + pat.v[PR_VIB_SPEED] * 70u; }   /* VIB SPEED: 2 .. 9 Hz (thousandths) */
 static uint32_t bpm_now(void) { uint32_t b = (clock_bpm10() + 5u) / 10u; return b < 30u ? 30u : b > 300u ? 300u : b; }
 enum { MO_OFF, MO_HALF, MO_ONE, MO_DOUBLE, MO_BACK, MOTION_SPEEDS };
 static const char *const motion_names[MOTION_SPEEDS] = {"OFF", "HALF", "AS RECORDED", "DOUBLE", "BACKWARDS"};
@@ -328,6 +329,7 @@ static void sound_publish(void)
     mode = pat.v[PR_MODE];
     sing_amt = pat.v[PR_SING];
     vib_depth_q8 = pat.v[PR_VIBRATO] * 154 / 100;   /* (to 0.6 of a semitone either way) */
+    vib_inc = vib_mhz() * 97392u / 1000u;
     glide_k = pat.v[PR_GLIDE] ? 65536u * 3u / (blocks_of(time_ms[pat.v[PR_GLIDE] * 60u / 100u]) + 3u) : 65536u;
     lfo_inc = lfo_mhz() * 97392u / 1000u;
     lfo_on_now = pat.v[PR_LFO_ON];
@@ -556,7 +558,7 @@ static void midi_cc(uint32_t n, uint32_t v)
     if (n == 1u) { pat.v[PR_LFO_DEPTH] = (uint8_t)pct; if (v) pat.v[PR_LFO_ON] = 1; }   /* the mod wheel */
     if (n == 20u) pat.v[PR_PITCH] = (uint8_t)(v * 48u / 127u);
     if (n == 21u) pat.v[PR_SPEED] = (uint8_t)pct;
-    if (n == 22u) pat.v[PR_MELODY] = (uint8_t)pct;
+    if (n == 22u) pat.v[PR_VIB_SPEED] = (uint8_t)pct;
     if (n == 23u) pat.v[PR_THROAT] = (uint8_t)(v * 48u / 127u);
     if (n == 24u) pat.v[PR_MOUTH] = (uint8_t)(v * 16u / 127u);
     if (n == 25u) pat.v[PR_VOICING] = (uint8_t)pct;
@@ -718,6 +720,7 @@ static void fmt_param(char *b, uint8_t id)
     switch (id) {
     case PR_PITCH: if (v == 24u) put_str(b, "AS SPOKEN"); else put_str(put_num(b, (int32_t)v - 24, 1), " SEMI"); return;
     case PR_SPEED: fmt(b, (int32_t)speed_pct(), "%"); return;
+    case PR_VIB_SPEED: fmt_hz(b, vib_mhz()); return;
     case PR_MELODY: put_str(b, v == 0u ? "FLAT" : v == 50u ? "AS SPOKEN" : v >= 100u ? "SING-SONG" : ""); if (*b) return; fmt(b, v, "%"); return;
     case PR_THROAT: { uint32_t k = chip_khz10(); char *p = put_num(b, (int32_t)(k / 10u), 0); *p++ = '.'; *p++ = (char)('0' + k % 10u); put_str(p, " KHZ"); return; }
     case PR_MOUTH: if (v == 8u) put_str(b, "AS SPOKEN"); else put_num(b, (int32_t)v - 8, 1); return;
@@ -747,7 +750,7 @@ static const char *param_label(uint8_t id)
     static const char *const label[NPARAM] = {
         "PITCH", "SPEED", "MELODY", "VIBRATO", "THROAT", "MOUTH", "VOICING", "BITS", "GLITCH", "STUTTER", "BACKWARDS",
         "BUZZ", "ATTACK", "RELEASE", "MODE", "SING", "SPACE", "REVERB", "ECHO TIME", "ECHO", "TARGET", "RATE", "DEPTH",
-        "SHAPE", "LFO", "PATTERN", "RATE", "RANGE", "GATE", "ARP", "LATCH", "GLIDE", "LEVEL"};
+        "SHAPE", "LFO", "PATTERN", "RATE", "RANGE", "GATE", "ARP", "LATCH", "GLIDE", "LEVEL", "VIB SPEED"};
     return id < NPARAM ? label[id] : "";
 }
 
@@ -994,7 +997,7 @@ static void draw_arp_pic(void)
 /* --- SEQ: the sentence on top (a rest: _), the motion lanes under it */
 static uint16_t lane_colour(uint8_t id)
 {
-    if (id <= PR_VIBRATO || id == PR_LEVEL) return C_INK;
+    if (id <= PR_VIBRATO || id == PR_LEVEL || id == PR_VIB_SPEED) return C_INK;
     if (id <= PR_BITS) return C_GREEN;
     if (id <= PR_BUZZ) return C_AMBER;
     return C_BLACKKEY;
@@ -1117,7 +1120,7 @@ static void param_turn(uint8_t id, int32_t d)   /* a knob on a setting of the vo
 static int8_t knob_param(uint8_t page, uint32_t k)   /* the setting a knob turns on a page (-1: not a voice's) */
 {
     switch (page) {
-    case P_HOME: return (int8_t)(PR_PITCH + k);
+    case P_HOME: return (int8_t)(k == 2u ? PR_VIB_SPEED : PR_PITCH + k);
     case P_FX: return (int8_t)(PR_SPACE + k);
     case P_EDIT: return (int8_t)((edit2 ? PR_GLITCH : PR_THROAT) + k);
     case P_ENV: return (int8_t)(PR_ATK + k);

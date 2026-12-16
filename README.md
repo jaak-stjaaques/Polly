@@ -27,7 +27,7 @@ sentences sing**: set the ARP to NOTES and every word is sung on its notes, in t
   **ALL**. **SELECT** changes the last key's word by hand.
 - **SEL: SAY IT AGAIN**, as the Speak & Spell's REPEAT key: the words you just played, again. **Hold SEL**: the same
   words the other way round.
-- **The voice**: PITCH, SPEED (the pitch stays), MELODY (the word's own tune: flat, as spoken, sing‑song), OCT− / OCT+
+- **The voice**: PITCH, SPEED (the pitch stays), VIBRATO and its SPEED, OCT− / OCT+
   (a giant, a chipmunk).
 - **The throat**: THROAT (the chip's clock: the formants move), MOUTH (the vowels shift), VOICING (whisper .. all buzz),
   BITS (49 bits a frame down to 13).
