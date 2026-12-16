@@ -1,6 +1,6 @@
 # The screenshots of docs/screenshots and the hub card: tests/run_host.sh tests/scripts/shots.txt (VERBATIM)
 # boot 900, home 2550 (a word being said), new words 3900 (spinning) 4500, throat 5000, bend 5700, env 6300, grain delay 6800, grain cloud 6890,
-# lfo 7400, arp 8600, seq 12600, glo 13300
+# lfo 7400, arp 8600, seq 12600, arp notes 14300, glo 14900
 # buttons: 0 OCT- 1 OCT+ 2 FX 3 SEL 4 ENV 5 LFO 6 EDIT 7 GLO 8 HOME 9 SAVE 10 ARP 11 SEQ 12 PLAY 13 REC
 # encoders: 0 SELECT 1 ALGORITHM 2..5 KNOB1..4 6 PRESETS
 # keys: bit 0 = the first key (F3), bit 8 = the 9th, bit 9 = the 10th (the second column)
@@ -65,10 +65,18 @@
 10300 btn 13
 10400 btn 12
 12600 shot
-12700 btn 12
-12800 btn 7
-12900 keys 0x200
-13000 keys 0
-13300 shot
-13400 btn 8
-14000 end
+12650 btn 10
+12660 btn 10
+12670 btn 10
+12700 btndown 10
+13500 btnup 10
+13600 keys 0x880
+13700 keys 0
+14300 shot
+14400 btn 12
+14500 btn 7
+14600 keys 0x200
+14700 keys 0
+14900 shot
+15000 btn 8
+15500 end

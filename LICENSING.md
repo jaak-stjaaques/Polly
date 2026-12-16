@@ -8,7 +8,7 @@ complete source under the same licence too.
 
 - The app (`firmware/src/dinghy.c`): the decks and the words on the keys, SAY IT AGAIN, the voices, the pages and what
   they draw; the sound (`firmware/src/verbatim.h`): the voice that says the words, the bends (MOUTH, VOICING, BITS,
-  GLITCH, STUTTER, BACKWARDS, BUZZ), the envelope's modes, the GRAIN DELAY and the GRAIN CLOUD; the word bank and its tools (`tools/words.py`,
+  GLITCH, STUTTER, BACKWARDS, BUZZ), the envelope's modes, singing (SING, GLIDE, VIBRATO, the ARP's NOTES), the GRAIN DELAY and the GRAIN CLOUD; the word bank and its tools (`tools/words.py`,
   `tools/speak_words.py`, `tools/encode_words.py`, `.github/workflows/words.yml`), `tools/gen_tables.py`,
   `tools/gen_boot_logo.py`, `tools/make_card.py`, `tests/sound_check.py`, `tests/say_words.c`, the docs and the screens:
   jaak-stjaaques, written with Claude (Anthropic).
@@ -22,7 +22,7 @@ complete source under the same licence too.
   word comes from Texas Instruments' ROMs.
 - From the same author's **ORRERY** (and through it **ROSIN**, **SKIRL**, **LARSEN**, **SINEFX**, **SWELL**,
   **LOOPHEADS**, **BUOY**): the IBM Plex Mono screen font (`ui_font.h`, `tools/gen_ui_font.py`), the text drawing over a
-  colour in `gfx.c`, the page layout, the ARP, the SEQ and its motion lanes and the limiter, and
+  colour in `gfx.c`, the page layout, the ARP, the SEQ and its motion lanes, the limiter, the scales (`scale.h`, BUOY's), and
   the main loop's way of drawing only what changed.
 - The ideas it plays with belong to everyone: linear predictive coding (LPC) and the lattice filter, the talking toys of
   1978, circuit bending.

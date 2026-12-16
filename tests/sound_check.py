@@ -15,6 +15,8 @@ chip on its own (tests/say_words.c).
   SENTENCES a SEQ of three keys, then hold HOME: the same SEQ says other words (the keys' new ones)
   GRAINS    GRAIN DELAY at 1/4 (100 BPM), an octave up: a repeat 0.6 s after the word, its buzz an octave higher;
             GRAIN CLOUD full: a tail after the word, that dies away (no running away)
+  SING      ARP NOTES latched on C3 (KEY C, MAJOR): a word is sung on C3 (period 7.64 ms), the word's tune flat;
+            the latched note E3 instead: 6.07 ms. SING 100 %: a SEQ word fills its step (1/4: 0.6 s) instead of 0.3 s
   SPEED     SPEED 25 %: a word takes about four times as long as at 100 %
   PITCH     OCT+ : the buzz an octave up (the voiced part's period halved)
   SOUNDS    every factory voice, a phrase: LEVEL (RMS while it speaks), PEAK, DC
@@ -37,7 +39,7 @@ FS = 44100
 
 OCT_DN, OCT_UP, FX, SEL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC = range(14)
 E_SEL, E_ALG, K1, K2, K3, K4, E_PRE = range(7)
-FACTORY = ["VERBATIM", "ROBOT", "WHISPER", "GIANT", "CHIPMUNK", "BROKEN TOY", "CATHEDRAL", "MIRROR"]
+FACTORY = ["VERBATIM", "ROBOT", "WHISPER", "GIANT", "CHIPMUNK", "BROKEN TOY", "CATHEDRAL", "MIRROR", "SINGER"]
 fails = []
 
 
@@ -234,6 +236,31 @@ def grains():
           f"GRAIN CLOUD full: the tail {t1:.0f} after the word, {t2:.0f} 9 s on; PEAK {peak(b)}")
 
 
+SING_BASE = DRY + ["210 btn 6", f"220 enc {K3} 25", "230 btn 8"]   # (all buzz: a clear period)
+
+
+def notes_latched(bit, t=300):
+    return [f"{t} btn 10", f"{t + 20} btn 10", f"{t + 40} btn 10", f"{t + 100} btndown 10", f"{t + 900} btnup 10",
+            f"{t + 1000} keys {bit:#x}", f"{t + 1100} keys 0", f"{t + 1200} btn 8"]
+
+
+def sing():
+    print("SING")
+    for name, bit, want in (("C3", 1 << 7, 1 / 130.81), ("E3", 1 << 11, 1 / 164.81)):
+        a = run(f"sing_{name}", SING_BASE + notes_latched(bit) + ["2000 keys 0x1", "2100 keys 0"], 3500)
+        on = onsets(a, 1.9, 3.4, 150)
+        p = period(seg(a, on[0] + 0.08, on[0] + 0.22)) if on else 0
+        check(abs(p - want) < want * 0.03, f"ARP NOTES on {name}: a word sung at {p * 1000:.2f} ms (want {want * 1000:.2f})")
+    seqrec = ["2000 btn 11", f"2010 enc {K1} -4", "2020 btn 13", "2100 keys 0x1", "2200 keys 0", "2300 keys 0x1", "2400 keys 0",
+              "2500 btn 13", "2600 btn 12", "6000 btn 12"]
+    lens = []
+    for amt in (0, 100):
+        lines = SING_BASE + notes_latched(1 << 7) + ["1600 btn 4", f"1610 enc {K4} {amt // 2}", "1620 btn 8"] + seqrec
+        a = run(f"sing_fill{amt}", lines, 6500)
+        lens.append(sounding(a, 2.6 + 0.6, 2.6 + 1.2))
+    check(lens[0] < 0.45 and lens[1] > 0.48, f"SING 100 %: a SEQ word lasts {lens[1]:.2f} s of its 0.6 s step (SING OFF: {lens[0]:.2f} s)")
+
+
 def speed():
     print("SPEED")
     a = run("normal", DRY + ["400 keys 0x1", "500 keys 0"], 3000)
@@ -283,7 +310,7 @@ def worst():
 
 if __name__ == "__main__":
     build()
-    for f in (words, boot, keys, new_words, again, modes, rate, sentences, grains, speed, pitch, sounds, worst):
+    for f in (words, boot, keys, new_words, again, modes, rate, sentences, grains, sing, speed, pitch, sounds, worst):
         f()
     print("SOUND CHECK PASSED" if not fails else f"SOUND CHECK: {len(fails)} FAILED")
     sys.exit(1 if fails else 0)

@@ -75,7 +75,13 @@ static const char *const lfo_shape_names[LFO_SHAPES] = {"SINE", "TRIANGLE", "SQU
 static volatile int32_t pitch_off = 0;          /* PITCH and OCT (Q8 semitones) */
 static volatile int32_t melody_q8 = 256;        /* the word's tune: 0 flat, 256 as spoken, 512 twice as wide */
 static volatile int32_t frame_q8 = 1102 * 256;  /* SPEED: a frame's length in output samples (Q8): 25 ms */
-static volatile int32_t drawl_q8 = 0;           /* DRAWL: loud voiced frames this much longer (256: twice) */
+static volatile uint32_t sing_amt = 0;          /* SING: 0 off; 1..100: a word holds its vowel to fill that much of its note */
+static volatile int32_t vib_depth_q8 = 0;       /* VIBRATO: how wide (Q8 semitones), once a note is held a moment */
+/* SINGING: the ARP playing NOTES sets the pitch every word is sung on (the word's own tune flat), GLIDE slides to it */
+static volatile uint32_t sing_on;               /* the ARP plays notes and has some: words are sung */
+static volatile int32_t sing_target;            /* the ARP's note now (Q8, MIDI) */
+static volatile uint32_t glide_k = 65536u;      /* GLIDE: the share of the way a block (Q16; 65536: at once) */
+static volatile int32_t sung_pub = -1;          /* (for the screen: the note being sung, Q8) */
 static volatile int32_t throat_q8 = 0;          /* THROAT: the chip's clock, in semitones (Q8) from 8 kHz */
 static volatile int32_t mouth = 0;              /* MOUTH: K1, K2 moved this many steps (K3, K4 half) */
 static volatile int32_t voicing = 50;           /* VOICING: 0 all whisper, 50 as spoken, 100 all buzz */
@@ -173,6 +179,7 @@ static struct {
     uint32_t t_q16;                             /* how far it has slid (65536: there) */
     lframe_t a, b;                              /* from, to (a glitch already in b) */
     uint8_t inhibit, active, gate, ended, rising, stutters, vowel, once;
+    uint32_t len, elapsed;                      /* SING: the note's length (output samples; 0: as long as the key is held) */
     int32_t mean_semi;                          /* the word's middle pitch (Q8 semitones from 110 Hz) */
     int32_t xp;                                 /* this note's transposition (Q8) */
     int32_t amp;                                /* the envelope, Q15 */
@@ -228,10 +235,13 @@ static void voice_start(uint32_t word, int32_t xp)
     vc.stutters = 0;
     vc.once = 0;
     vc.amp = atk_step >= Q15 ? Q15 : vc.amp;
+    vc.len = 0;
+    vc.elapsed = 0;
     said_count++;
 }
 
-static void voice_on(uint32_t word, int32_t xp) { voice_start(word, xp); }
+static uint32_t vib_age;                        /* blocks since the word or the note began (the vibrato waits) */
+static void voice_on(uint32_t word, int32_t xp) { voice_start(word, xp); vib_age = 0; }
 static void voice_off(uint32_t word) { if (vc.word == word) vc.gate = 0; }
 static void voice_all_off(void) { vc.gate = 0; if (!vc.once && (mode == MODE_LOOP || mode == MODE_GATE)) vc.ended = 1; }
 
@@ -360,6 +370,7 @@ static uint8_t arp_note_on;
 static uint32_t arp_sounding;
 static volatile int32_t arp_step_pub = -1;
 
+static volatile uint32_t arp_notes;             /* the ARP plays NOTES (the pitch words are sung on), not words */
 static void arp_fire(void)
 {
     uint8_t n = held_pub.n;
@@ -379,10 +390,15 @@ static void arp_fire(void)
     }
     arp_pos++;
     uint8_t k = idx[i % n];
+    arp_step_pub = (int32_t)i;
+    if (arp_notes) {                            /* NOTES: no word, a new note to sing on (RANGE: an octave up) */
+        sing_target = held_pub.pitch[k] + (int32_t)(i / n) * 3072;
+        vib_age = 0;
+        return;
+    }
     arp_sounding = key_word[held_pub.key[k] % KEYS_N];
     voice_on(arp_sounding, held_pub.pitch[k] + (int32_t)(i / n) * 3072);   /* (RANGE: the same words an octave up) */
     arp_note_on = 1;
-    arp_step_pub = (int32_t)i;
 }
 
 /* ---- the SEQ: 32 steps, a key each (0 = a rest; else the key + 1): it says the key's word as it is now */
@@ -409,10 +425,12 @@ static void seq_arp_block(uint32_t n)
     }
     static uint8_t had_notes;
     uint8_t notes = held_pub.n != 0 && arp_on;
-    if (notes && !had_notes) { arp_pos = 0; if (!clk_run) arp_grid = 0; arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; tick = 0; }
+    if (notes && !had_notes) { arp_pos = 0; if (!clk_run) arp_grid = 0; arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; tick = 0;
+                               if (arp_note_on) vc.len = arp_gate_left; }
+    sing_on = notes && arp_notes;
     if (!notes && had_notes && arp_note_on) { voice_off(arp_sounding); arp_note_on = 0; arp_step_pub = -1; }
     had_notes = notes;
-    if (notes && tick) { arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; }
+    if (notes && tick) { arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; if (arp_note_on) vc.len = arp_gate_left; }
     if (arp_note_on) { if (arp_gate_left > n) arp_gate_left -= n; else { voice_off(arp_sounding); arp_note_on = 0; } }
 
     /* the SEQ */
@@ -427,6 +445,7 @@ static void seq_arp_block(uint32_t n)
                 voice_on(seq_sounding, seq_xp);
                 seq_note_on = 1;
                 seq_gate_left = 110250u * per / bpm * seq_gate_q8 >> 8;
+                vc.len = seq_gate_left;             /* (SING fills the step) */
             }
         }
         if (seq_note_on) { if (seq_gate_left > n) seq_gate_left -= n; else { voice_off(seq_sounding); seq_note_on = 0; } }
@@ -522,6 +541,17 @@ static void verbatim_block(int32_t *out, uint32_t frames)
         uint32_t gl_save = glitch_q16;
         if (l_glitch > 0) glitch_q16 = (uint32_t)clampi((int32_t)gl_save + (l_glitch << 1), 0, 65535);
 
+        /* ---- singing: GLIDE to the ARP's note; the vibrato comes in once a note is held a moment */
+        static int32_t sung = 57 * 256;
+        static uint32_t vib_ph;
+        uint32_t sing_now = sing_on;
+        if (sing_now) sung += (int32_t)(((int64_t)(sing_target - sung) * glide_k) >> 16);
+        sung_pub = sing_now ? sung : -1;
+        vib_ph += 8570000u * n / 16u;           /* (5.6 Hz) */
+        vib_age++;
+        int32_t vib_in = vib_age < 690u ? 0 : vib_age < 1517u ? (int32_t)(vib_age - 690u) * 256 / 827 : 256;   /* (after 0.25 s, over 0.3 s) */
+        int32_t vib_now = vib_depth_q8 ? ((sinq(vib_ph) * vib_depth_q8 >> 15) * vib_in) >> 8 : 0;
+
         /* ---- the voice: on through its frames */
         int32_t e_now = 0;
         if (vc.active) {
@@ -531,10 +561,17 @@ static void verbatim_block(int32_t *out, uint32_t frames)
                 int32_t f12 = l_speed > 0 ? 134217728 / (32768 + l_speed * 2) : (32768 - l_speed * 3 / 4) >> 3;
                 fl = (fl >> 4) * f12 >> 8;
             }
-            if (drawl_q8 && vc.b.p && vc.b.e >= 9u) fl += (int32_t)(((int64_t)fl * drawl_q8) >> 8);
             if (fl < 64 * 256) fl = 64 * 256;
             uint32_t dt = (n << 24) / (uint32_t)fl;   /* (Q16 of a frame) */
-            uint8_t hold = mode_now == MODE_FREEZE && vc.gate && vc.idx == (int32_t)vc.vowel;
+            vc.elapsed += n;
+            uint8_t at_vowel = vc.idx == (int32_t)vc.vowel;
+            uint8_t hold = mode_now == MODE_FREEZE && vc.gate && at_vowel;
+            if (sing_amt && at_vowel && !vc.once) {   /* SING: the vowel holds till the rest of the word just fits the note */
+                if (vc.len) {
+                    uint32_t tail = (vc.n - (uint32_t)vc.idx) * (uint32_t)(fl >> 8), want = (uint32_t)(((uint64_t)vc.len * sing_amt) / 100u);
+                    if (vc.elapsed + tail < want) hold = 1;
+                } else if (vc.gate) hold = 1;   /* (a key: as long as it is held) */
+            }
             if (!vc.ended && !hold) {
                 vc.t_q16 += dt;
                 while (vc.t_q16 >= 65536u && !vc.ended) { vc.t_q16 -= 65536u; frame_next(); }
@@ -553,7 +590,8 @@ static void verbatim_block(int32_t *out, uint32_t frames)
             /* the pitch: the word's tune about its middle (MELODY), moved by PITCH, OCT, the note */
             int32_t sa = p_semi(A), sb = p_semi(B), s = lerp(sa, sb, t);
             s = vc.mean_semi + (int32_t)(((int64_t)(s - vc.mean_semi) * melody_q8) >> 8);
-            int32_t midi = 45 * 256 + s + pitch_off + vc.xp + l_pitch;
+            int32_t midi = 45 * 256 + s + pitch_off + vc.xp + l_pitch + vib_now;
+            if (sing_now) midi = sung + pitch_off + l_pitch + vib_now;   /* (sung: on the note, the word's tune flat) */
             uint32_t hz = pitch_hz_q8(clampi(midi, 12 * 256, 112 * 256));
             uint32_t chip_hz = 8000u * pitch_hz_q8(69 * 256 + clampi(throat_q8 + l_throat, -18 * 256, 18 * 256)) / 112640u;
             chip_hz_pub = chip_hz;

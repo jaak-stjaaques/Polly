@@ -3,15 +3,16 @@
  * 600 words in memory, coded the way the chip reads them. Hold HOME and 27 new words are drawn at random; play them in
  * any order and the FM-1 says them, then bend the chip until the words come out as gibberish. Not for notes.
  *
- *   HOME  the 27 words, as they sit on the keys (three columns of nine). Knobs: PITCH, SPEED, MELODY, LEVEL.
+ *   HOME  the 27 words, as they sit on the keys (three columns of nine). Knobs: PITCH, SPEED, MELODY, VIBRATO.
  *         Hold HOME: 27 new words. ALGORITHM: the DECK they are drawn from. SELECT: the last key's word, by hand
  *   EDIT  THROAT (THROAT, MOUTH, VOICING, BITS); EDIT again: BEND (GLITCH, STUTTER, BACKWARDS, BUZZ)
- *   ENV   how a key says its word: ATTACK, RELEASE, MODE (ONE SHOT, GATE, FREEZE, LOOP), DRAWL
+ *   ENV   how a key says its word: ATTACK, RELEASE, MODE (ONE SHOT, GATE, FREEZE, LOOP), SING (the vowel fills the note)
  *   FX    GRAIN DELAY (TIME, PITCH, FEEDBACK, MIX); FX again: GRAIN CLOUD (SIZE, DENSITY, SHIMMER, MIX)
  *   LFO   TARGET (PITCH, SPEED, THROAT, GLITCH), RATE, DEPTH, SHAPE. LFO again: on / off
- *   ARP   the held words, one after another: PATTERN, RATE, RANGE, GATE. ARP again: on / off, hold: LATCH
+ *   ARP   ARP again: OFF, WORDS (the held words one after another), NOTES (on this page the keys are notes: the words
+ *         are sung on them, one after another). PATTERN, RATE, RANGE, GATE (NOTES: GLIDE). Hold ARP: LATCH
  *   SEQ   32 steps of words (a sentence), and MOTION (4 lanes of recorded knob moves). RATE, GATE, LENGTH, MOTION
- *   GLO   TEMPO, TRANSPOSE (the SEQ and the ARP: the keys set it here), MIDI CH, SYNC
+ *   GLO   KEY (the keys set it here), SCALE (the notes the ARP sings on), TEMPO, LEVEL; GLO again: MIDI CH, SYNC
  *   SEL   SAY IT AGAIN: the last words you played, again. Hold SEL: the same words, the other way round
  *   OCT   the voice an octave down or up (-2 .. +2)
  *   PLAY  the transport (the SEQ, the motion lanes)   REC  record words into the SEQ; with PLAY, knob moves
@@ -62,12 +63,12 @@ static void app_audio(int32_t *out, uint32_t frames)
 /* ---------------------------------------------------------------------------------------------- settings
  * How you play, not the voice: the deck, the words on the keys, the tempo... SAVE keeps them with the MIDI settings. */
 #define LONG_MS 700u
-#define SET_VER 1u
+#define SET_VER 2u
 #define NKEYS 27u
 static struct {
     uint8_t ver, ch, sync_int, tempo, deck;
-    int8_t octave, xpose;                       /* OCT- / OCT+; GLO: the SEQ and the ARP, in semitones */
-    uint8_t pad;
+    int8_t octave;                              /* OCT- / OCT+ */
+    uint8_t key, scale;                         /* GLO: the key (0 = C) and the scale the ARP's NOTES are sung in */
     uint16_t keymap[NKEYS];                     /* the word on each key */
     uint16_t pad2;
 } set;
@@ -90,6 +91,15 @@ static char *put_str(char *p, const char *s)
     *p = 0;
     return p;
 }
+/* ---- KEY and SCALE (GLO), BUOY's and ORRERY's scales: an ARP note is the key's note snapped into the scale */
+#include "scale.h"
+#define SCALE_DEFAULT 1u                        /* MAJOR */
+static const char *const pc_names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static void scale_apply(void) { scale_select(set.scale); scale_now.transpose = (int8_t)set.key; }
+static int32_t snap_pitch(int32_t note) { return scale_step_pitch(scale_note_step(note)); }   /* (Q8) */
+static int32_t key_offset(void) { return ((int32_t)set.key + 6) % 12 - 6; }   /* the key from C, -6 .. +5 */
+#define SING_LOW 41                             /* the lowest key sings F2 (87 Hz): the chip's own voice sits near A2 */
+
 static const char *word_name(uint32_t w) { return w < NWORDS ? word_names + word_name_off[w] : "?"; }
 
 /* ---------------------------------------------------------------------------------------------- the decks
@@ -138,14 +148,15 @@ static void deal(uint8_t ordered)               /* 27 words from the deck onto t
 /* ---------------------------------------------------------------------------------------------- the voice
  * Every setting of a voice is one byte in pat.v[]: the pages, SAVE, the motion lanes all work on it by number. */
 enum {
-    PR_PITCH = 0, PR_SPEED, PR_MELODY, PR_LEVEL,
+    PR_PITCH = 0, PR_SPEED, PR_MELODY, PR_VIBRATO,
     PR_THROAT, PR_MOUTH, PR_VOICING, PR_BITS,
     PR_GLITCH, PR_STUTTER, PR_BACKWARDS, PR_BUZZ,
-    PR_ATK, PR_REL, PR_MODE, PR_DRAWL,
+    PR_ATK, PR_REL, PR_MODE, PR_SING,
     PR_GD_TIME, PR_GD_PITCH, PR_GD_FB, PR_GD_MIX,
     PR_GC_SIZE, PR_GC_DENSITY, PR_GC_SHIMMER, PR_GC_MIX,
     PR_LFO_TGT, PR_LFO_RATE, PR_LFO_DEPTH, PR_LFO_SHAPE, PR_LFO_ON,
     PR_ARP_PAT, PR_ARP_RATE, PR_ARP_OCT, PR_ARP_GATE, PR_ARP_ON, PR_ARP_LATCH,
+    PR_GLIDE, PR_LEVEL,
     NPARAM
 };
 static const char *const echo_time_names[] = {"1/16", "1/8", "1/8 D", "1/4", "1/4 D", "1/2"};
@@ -174,34 +185,37 @@ static void pdef_init(void)
     pdef_set(PR_ARP_RATE, 1, 0, ARP_RATES - 1, 1);
     pdef_set(PR_ARP_OCT, 1, 1, 3, 1);
     pdef_set(PR_ARP_GATE, 1, 5, 100, 5);
-    pdef_set(PR_ARP_ON, 2, 0, 1, 1);
+    pdef_set(PR_ARP_ON, 1, 0, 2, 1);            /* (OFF, WORDS, NOTES) */
+    pdef_set(PR_ARP_LATCH, 1, 0, 1, 1);
 }
 static uint8_t param_discrete(uint8_t id) { return pdef[id].hi - pdef[id].lo < 25u; }
 
 typedef struct { uint8_t v[NPARAM]; uint8_t pad[64 - NPARAM]; } patch_t;
 static patch_t pat;
 
-#define FACTORY 8u
+#define FACTORY 9u
 #define USERS 8u
 static const char *const factory_names[FACTORY] = {
-    "VERBATIM", "ROBOT", "WHISPER", "GIANT", "CHIPMUNK", "BROKEN TOY", "CATHEDRAL", "MIRROR"
+    "VERBATIM", "ROBOT", "WHISPER", "GIANT", "CHIPMUNK", "BROKEN TOY", "CATHEDRAL", "MIRROR", "SINGER"
 };
 /* a factory voice: the defaults, then these settings changed (number, value; 0xFF ends it) */
 static const uint8_t factory_diff[FACTORY][40] = {
     {0xFF},
     {PR_VOICING, 100, PR_MELODY, 0, PR_BUZZ, BZ_SAW, PR_PITCH, 22, PR_GD_MIX, 30, PR_GD_FB, 30, PR_GD_TIME, 1, 0xFF},
     {PR_VOICING, 0, PR_SPEED, 40, PR_GC_SIZE, 70, PR_GC_MIX, 50, PR_GC_DENSITY, 80, PR_LEVEL, 90, 0xFF},
-    {PR_THROAT, 10, PR_PITCH, 13, PR_SPEED, 32, PR_DRAWL, 30, PR_GD_PITCH, GP_DOWN, PR_GD_MIX, 34, PR_GD_FB, 30, PR_GD_TIME, 3,
+    {PR_THROAT, 10, PR_PITCH, 13, PR_SPEED, 32, PR_SING, 60, PR_GD_PITCH, GP_DOWN, PR_GD_MIX, 34, PR_GD_FB, 30, PR_GD_TIME, 3,
      PR_GC_SIZE, 80, PR_GC_MIX, 30, 0xFF},
     {PR_THROAT, 40, PR_PITCH, 36, PR_SPEED, 66, PR_MELODY, 70, 0xFF},
     {PR_GLITCH, 34, PR_STUTTER, 40, PR_BITS, 40, PR_BUZZ, BZ_PULSE, 0xFF},
-    {PR_MELODY, 100, PR_DRAWL, 70, PR_MODE, MODE_FREEZE, PR_ATK, 30, PR_REL, 60, PR_GC_SIZE, 100, PR_GC_MIX, 64, PR_GC_DENSITY, 100, PR_GC_SHIMMER, 34,
+    {PR_MELODY, 100, PR_SING, 80, PR_MODE, MODE_FREEZE, PR_ATK, 30, PR_REL, 60, PR_GC_SIZE, 100, PR_GC_MIX, 64, PR_GC_DENSITY, 100, PR_GC_SHIMMER, 34,
      PR_LFO_ON, 1, PR_LFO_TGT, LT_PITCH, PR_LFO_RATE, 40, PR_LFO_DEPTH, 6, 0xFF},
     {PR_BACKWARDS, 100, PR_GD_PITCH, GP_REVERSE, PR_GD_MIX, 50, PR_GD_FB, 40, PR_GD_TIME, 2, PR_GC_MIX, 24, PR_BUZZ, BZ_5220, 0xFF},
+    {PR_BUZZ, BZ_5220, PR_SING, 100, PR_GLIDE, 50, PR_VIBRATO, 40, PR_ARP_ON, 2, PR_ARP_LATCH, 1, PR_ARP_RATE, 4, PR_ATK, 6,
+     PR_REL, 30, PR_GC_MIX, 40, PR_GC_SIZE, 60, PR_GC_SHIMMER, 20, 0xFF},
 };
 
 static struct { uint32_t magic; patch_t user[USERS]; } store;
-#define PRESET_MAGIC 0x32425256u                /* "VRB2" (the grains: the voices' layout changed) */
+#define PRESET_MAGIC 0x33425256u                /* "VRB3" (singing: the voices' layout changed) */
 #define PRESET_BLOB 0u
 static uint8_t preset, last_user = FACTORY;
 
@@ -223,10 +237,11 @@ static void defaults_into(patch_t *p)
 {
     for (uint32_t k = 0; k < sizeof p->pad; k++) p->pad[k] = 0;
     for (uint32_t k = 0; k < NPARAM; k++) p->v[k] = 0;
-    p->v[PR_PITCH] = 24; p->v[PR_SPEED] = 50; p->v[PR_MELODY] = 50; p->v[PR_LEVEL] = 80;
+    p->v[PR_PITCH] = 24; p->v[PR_SPEED] = 50; p->v[PR_MELODY] = 50; p->v[PR_VIBRATO] = 0; p->v[PR_LEVEL] = 80;
+    p->v[PR_GLIDE] = 40;
     p->v[PR_THROAT] = 24; p->v[PR_MOUTH] = 8; p->v[PR_VOICING] = 50; p->v[PR_BITS] = 100;
     p->v[PR_BUZZ] = BZ_5100;
-    p->v[PR_ATK] = 0; p->v[PR_REL] = 10; p->v[PR_MODE] = MODE_ONESHOT; p->v[PR_DRAWL] = 0;
+    p->v[PR_ATK] = 0; p->v[PR_REL] = 10; p->v[PR_MODE] = MODE_ONESHOT; p->v[PR_SING] = 0;
     p->v[PR_GD_TIME] = 2; p->v[PR_GD_PITCH] = GP_UNISON; p->v[PR_GD_FB] = 30; p->v[PR_GD_MIX] = 0;
     p->v[PR_GC_SIZE] = 40; p->v[PR_GC_DENSITY] = 50; p->v[PR_GC_SHIMMER] = 0; p->v[PR_GC_MIX] = 20;
     p->v[PR_LFO_TGT] = LT_PITCH; p->v[PR_LFO_RATE] = 50; p->v[PR_LFO_DEPTH] = 10; p->v[PR_LFO_SHAPE] = LS_SINE;
@@ -315,7 +330,9 @@ static void sound_publish(void)
     if (!atk_step) atk_step = 1;
     rel_fall = (int32_t)fall_q24[rel_index()];
     mode = pat.v[PR_MODE];
-    drawl_q8 = pat.v[PR_DRAWL] * 512 / 100;
+    sing_amt = pat.v[PR_SING];
+    vib_depth_q8 = pat.v[PR_VIBRATO] * 154 / 100;   /* (to 0.6 of a semitone either way) */
+    glide_k = pat.v[PR_GLIDE] ? 65536u * 3u / (blocks_of(time_ms[pat.v[PR_GLIDE] * 60u / 100u]) + 3u) : 65536u;
     lfo_inc = lfo_mhz() * 97392u / 1000u;
     lfo_on_now = pat.v[PR_LFO_ON];
     lfo_depth_q15 = pat.v[PR_LFO_DEPTH] * 327;
@@ -329,7 +346,8 @@ static void sound_publish(void)
     gc_density = pat.v[PR_GC_DENSITY];
     gc_shimmer_q16 = pat.v[PR_GC_SHIMMER] * 655u;
     gc_mix_q15 = pat.v[PR_GC_MIX] * 450;
-    arp_on = pat.v[PR_ARP_ON];
+    arp_on = pat.v[PR_ARP_ON] != 0;
+    arp_notes = pat.v[PR_ARP_ON] == 2u;
     arp_pattern = pat.v[PR_ARP_PAT];
     arp_rate = pat.v[PR_ARP_RATE];
     arp_octaves = pat.v[PR_ARP_OCT];
@@ -337,7 +355,7 @@ static void sound_publish(void)
     seq_rate = seqset.rate % ARP_RATES;
     for (uint32_t k = 0; k < NKEYS; k++) key_word[k] = set.keymap[k];
     seq_gate_q8 = seqset.gate * 256u / 100u;
-    seq_xp = set.xpose * 256;
+    seq_xp = key_offset() * 256;
     fx_bpm = bpm;
 }
 
@@ -353,7 +371,7 @@ static void held_publish(void)
     held_pub.n = 0;
     for (uint8_t i = 0; i < held_n; i++) {
         held_pub.key[i] = held_key[i];
-        held_pub.pitch[i] = (int16_t)(set.xpose * 256);
+        held_pub.pitch[i] = (int16_t)(pat.v[PR_ARP_ON] == 2u ? snap_pitch(SING_LOW + held_key[i]) : key_offset() * 256);
     }
     held_pub.n = held_n;
     held_seq++;
@@ -404,14 +422,22 @@ static void remember(uint32_t word)
 static void say_again(uint8_t back) { again_n = said_n; again_pos = 0; again_back = back; again_at = 0; said_at = fm1_ms; }
 
 static void seq_record(uint32_t key);
-static void play_key(uint8_t on, uint8_t key)   /* a key (or MIDI), through the ARP when it is on */
+static uint32_t as_note;                        /* the keys pressed as notes (ARP NOTES, on its page), a bit each */
+static void play_key(uint8_t on, uint8_t key, uint8_t on_arp_page)   /* a key: a word (or into the ARP), or a note */
 {
     key %= NKEYS;
     uint32_t word = set.keymap[key], ch_out = midi_out_ch(), note = 53u + key;
+    if (on) as_note = (as_note & ~(1u << key)) | (uint32_t)(pat.v[PR_ARP_ON] == 2u && on_arp_page) << key;
+    if (as_note >> key & 1u) {                  /* NOTES: the key is a note for the ARP to sing on */
+        note = (uint32_t)((snap_pitch(SING_LOW + key) + 128) >> 8);
+        if (on) midi_send(0x90u | ch_out, note, 100u); else midi_send(0x80u | ch_out, note, 0);
+        arp_take(on, key);
+        return;
+    }
     if (on) midi_send(0x90u | ch_out, note, 100u);
     else midi_send(0x80u | ch_out, note, 0);
     if (on) { last_key = key; again_n = 0; }
-    if (pat.v[PR_ARP_ON]) arp_take(on, key);
+    if (pat.v[PR_ARP_ON] == 1u) arp_take(on, key);
     else ev_send(on ? EV_ON : EV_OFF, word, 0);
     if (on) remember(word);
     if (on && rec_on) seq_record(key);
@@ -524,7 +550,7 @@ static void live_note(uint32_t on, uint32_t note, uint32_t vel)
 {
     (void)vel;
     uint8_t key = (uint8_t)(((int32_t)(note & 127u) - 53 + 27 * 5) % 27);
-    if (pat.v[PR_ARP_ON]) arp_take((uint8_t)on, key);
+    if (pat.v[PR_ARP_ON] == 1u) arp_take((uint8_t)on, key);
     else ev_send(on ? EV_ON : EV_OFF, set.keymap[key], 0);
     if (on) { last_key = key; remember(set.keymap[key]); }
     if (on && rec_on) seq_record(key);
@@ -709,7 +735,9 @@ static void fmt_param(char *b, uint8_t id)
     case PR_ATK: if (!v) put_str(b, "AT ONCE"); else fmt_ms(b, time_ms[v * 70u / 100u]); return;
     case PR_REL: fmt_ms(b, time_ms[rel_index()]); return;
     case PR_MODE: put_str(b, mode_names[v % MODES]); return;
-    case PR_DRAWL: if (!v) put_str(b, "OFF"); else fmt(put_str(b, "VOWELS X"), 1 + v * 2 / 100, ""); if (v && v * 2 % 100u) { char *p = b; while (*p) p++; *p++ = '.'; *p++ = (char)('0' + v * 2 % 100u / 10u); *p = 0; } return;
+    case PR_SING: if (!v) put_str(b, "OFF: SPOKEN"); else fmt(b, v, "% OF A NOTE"); return;
+    case PR_VIBRATO: if (!v) put_str(b, "OFF"); else fmt(b, v, "%"); return;
+    case PR_GLIDE: if (!v) put_str(b, "OFF"); else fmt_ms(b, time_ms[v * 60u / 100u]); return;
     case PR_GD_TIME: put_str(b, echo_time_names[v % ECHO_TIMES]); return;
     case PR_GD_PITCH: put_str(b, grain_pitch_names[v % GRAIN_PITCHES]); return;
     case PR_GD_FB: case PR_GC_SHIMMER: if (!v) put_str(b, "OFF"); else fmt(b, v, "%"); return;
@@ -725,10 +753,10 @@ static void fmt_param(char *b, uint8_t id)
 static const char *param_label(uint8_t id)
 {
     static const char *const label[NPARAM] = {
-        "PITCH", "SPEED", "MELODY", "LEVEL", "THROAT", "MOUTH", "VOICING", "BITS", "GLITCH", "STUTTER", "BACKWARDS",
-        "BUZZ", "ATTACK", "RELEASE", "MODE", "DRAWL", "TIME", "PITCH", "FEEDBACK", "MIX", "SIZE", "DENSITY", "SHIMMER",
+        "PITCH", "SPEED", "MELODY", "VIBRATO", "THROAT", "MOUTH", "VOICING", "BITS", "GLITCH", "STUTTER", "BACKWARDS",
+        "BUZZ", "ATTACK", "RELEASE", "MODE", "SING", "TIME", "PITCH", "FEEDBACK", "MIX", "SIZE", "DENSITY", "SHIMMER",
         "MIX", "TARGET", "RATE", "DEPTH",
-        "SHAPE", "LFO", "PATTERN", "RATE", "RANGE", "GATE", "ARP", "LATCH"};
+        "SHAPE", "LFO", "PATTERN", "RATE", "RANGE", "GATE", "ARP", "LATCH", "GLIDE", "LEVEL"};
     return id < NPARAM ? label[id] : "";
 }
 
@@ -965,7 +993,31 @@ static void draw_arp_pic(void)
 {
     cv_begin(UI_WIDTH, PIC_H, C_BG);
     uint32_t n = held_n, oct = pat.v[PR_ARP_OCT], len = n * oct;
-    if (!pat.v[PR_ARP_ON]) cv_text(0, 20, &UI_SMALL, "ARP: START (THEN HOLD KEYS)", C_GREEN, C_BG);
+    if (pat.v[PR_ARP_ON] == 2u) {               /* NOTES: the notes in the order it sings them, the one now in amber */
+        uint8_t srt[HELD_MAX];
+        for (uint32_t i = 0; i < n; i++) srt[i] = held_key[i];
+        if (pat.v[PR_ARP_PAT] != AP_ORDER)
+            for (uint32_t i = 1; i < n; i++) { uint8_t t = srt[i]; int32_t j = (int32_t)i - 1; while (j >= 0 && srt[j] > t) { srt[j + 1] = srt[j]; j--; } srt[j + 1] = t; }
+        if (!n) cv_text(0, 2, &UI_SMALL, "HOLD NOTES HERE (HOLD ARP: LATCH)", C_OFF, C_BG);
+        int32_t x = 0, y = 0;
+        for (uint32_t i = 0; i < len && n; i++) {
+            int32_t pq = snap_pitch(SING_LOW + srt[i % n]) + (int32_t)(i / n) * 3072, nn = (pq + 128) >> 8;
+            char b[8];
+            put_num(put_str(b, pc_names[nn % 12]), nn / 12 - 1, 0);
+            int32_t tw = text_w(&UI_SMALL, b);
+            if (x + tw > (int32_t)UI_WIDTH) { x = 0; y += 14; if (y > 14) break; }
+            cv_text(x, y, &UI_SMALL, b, arp_step_pub == (int32_t)i ? C_AMBER : i / n ? C_BLACKKEY : C_INK, C_BG);
+            x += tw + 8;
+        }
+        int32_t sp = sung_pub;                  /* the note being sung, sliding (GLIDE): a line on a two-octave staff */
+        int32_t lo = (SING_LOW + 12 * set.octave) * 256, base = PIC_H - 2;
+        for (int32_t o = 0; o <= 2; o++) cv_rect(0, base - o * 14, (int32_t)UI_WIDTH, 1, C_RULE);
+        if (sp >= 0) {
+            int32_t yy = base - clampi((sp - lo) * 28 / (24 * 256), 0, 30);
+            cv_rect(0, yy - 1, (int32_t)UI_WIDTH, 3, C_AMBER);
+            cv_text((int32_t)UI_WIDTH - text_w(&UI_SMALL, "SUNG"), yy - 14 < 30 ? yy + 3 : yy - 14, &UI_SMALL, "SUNG", C_AMBER, C_BG);
+        } else cv_text(0, base - 26, &UI_SMALL, n ? "PLAY A WORD OR THE SEQ" : "", C_OFF, C_BG);
+    } else if (!pat.v[PR_ARP_ON]) cv_text(0, 20, &UI_SMALL, "ARP: WORDS, ARP AGAIN: NOTES", C_GREEN, C_BG);
     else if (!n) cv_text(0, 20, &UI_SMALL, "HOLD SOME KEYS", C_OFF, C_BG);
     else {
         uint8_t srt[HELD_MAX];
@@ -989,7 +1041,7 @@ static void draw_arp_pic(void)
 /* --- SEQ: the sentence on top (a rest: _), the motion lanes under it */
 static uint16_t lane_colour(uint8_t id)
 {
-    if (id <= PR_LEVEL) return C_INK;
+    if (id <= PR_VIBRATO || id == PR_LEVEL) return C_INK;
     if (id <= PR_BITS) return C_GREEN;
     if (id <= PR_BUZZ) return C_AMBER;
     return C_BLACKKEY;
@@ -1041,33 +1093,55 @@ static void draw_seq_rows(void)
     ui_row(3, "MOTION", motion_names[seqset.motion % MOTION_SPEEDS], lanes_used() ? C_GREEN : C_OFF);
 }
 
-/* --- GLO: the keyboard, the key that is no transposition (C, the 8th) and where the keys moved the SEQ and ARP */
+/* --- GLO: the key and the scale: the keyboard, the scale's notes lit (the key in amber); the keys set the key here */
+static uint8_t glo2;                            /* GLO: the MIDI page */
 static void draw_glo_pic(void)
 {
     cv_begin(UI_WIDTH, PIC_H, C_BG);
-    char b[32];
-    char *p = put_str(b, "SEQ ARP ");
-    if (set.xpose) put_str(put_num(p, set.xpose, 1), " SEMI"); else put_str(p, "AS SPOKEN");
-    cv_text(0, 0, &UI_SMALL, b, set.xpose ? C_AMBER : C_OFF, C_BG);
-    int32_t ww = 12, y = 20, kh = 40, wx = 0, at = 7 + set.xpose;
-    for (uint32_t k = 0; k < NKEYS; k++) if (!is_black(k)) { cv_rect(wx, y, ww, kh, k == 7u ? C_GREEN : (int32_t)k == at ? C_AMBER : C_INK); wx += ww + 1; }
+    if (glo2) {
+        cv_text(0, 0, &UI_SMALL, "MIDI IN: A NOTE SAYS ITS KEY'S WORD", C_OFF, C_BG);
+        cv_text(0, 16, &UI_SMALL, "MIDI OUT: THE KEYS (ARP NOTES: SUNG)", C_OFF, C_BG);
+        cv_blit(UI_LEFT, PIC_Y);
+        return;
+    }
+    int32_t x = cv_text(0, 0, &UI_LARGE, pc_names[set.key % 12u], C_AMBER, C_BG);
+    cv_text(x + 8, 4, &UI_SMALL, scales[scale_now.scale].name, C_INK, C_BG);
+    int32_t ww = 12, y = 26, kh = 36, wx = 0;
+    for (uint32_t k = 0; k < NKEYS; k++) if (!is_black(k)) {
+        uint32_t pc = (5u + k) % 12u;
+        uint16_t c = pc == set.key % 12u ? C_AMBER : scale_contains((uint8_t)pc) ? C_GREEN : C_INK_DIM;
+        cv_rect(wx, y, ww, kh, c);
+        wx += ww + 1;
+    }
     wx = 0;
     for (uint32_t k = 0; k < NKEYS; k++) {
-        if (is_black(k)) { cv_rect(wx - 5, y, 9, 24, C_BG); cv_rect(wx - 4, y, 7, 23, (int32_t)k == at ? C_AMBER : C_BLACKKEY); }
-        else wx += ww + 1;
+        uint32_t pc = (5u + k) % 12u;
+        if (is_black(k)) {
+            uint16_t c = pc == set.key % 12u ? C_AMBER : scale_contains((uint8_t)pc) ? C_GREEN_DIM : C_GRAPH;
+            cv_rect(wx - 5, y, 9, 22, C_BG); cv_rect(wx - 4, y, 7, 21, c);
+        } else wx += ww + 1;
     }
     cv_blit(UI_LEFT, PIC_Y);
 }
 static void draw_glo_rows(void)
 {
     char v[24];
+    if (glo2) {
+        if (set.ch) fmt(v, set.ch, "");
+        ui_row(0, "MIDI CH", set.ch ? v : "OMNI", C_INK);
+        ui_row(1, "SYNC", set.sync_int ? "INTERNAL" : "AUTO", C_INK);
+        ui_row(2, "", "", C_INK);
+        ui_row(3, "", "", C_INK);
+        return;
+    }
+    ui_row(0, "KEY", pc_names[set.key % 12u], C_AMBER);
+    const char *sn = scales[scale_now.scale].name;
+    uint32_t len = 0;
+    while (sn[len]) len++;
+    ui_row(1, len > 12u ? "" : "SCALE", sn, C_INK);
     fmt(v, (int32_t)bpm_now(), clk_ext() ? " MIDI" : " BPM");
-    ui_row(0, "TEMPO", v, C_INK);
-    if (set.xpose) put_str(put_num(v, set.xpose, 1), " SEMI");
-    ui_row(1, "TRANSPOSE", set.xpose ? v : "0", set.xpose ? C_AMBER : C_INK);
-    if (set.ch) fmt(v, set.ch, "");
-    ui_row(2, "MIDI CH", set.ch ? v : "OMNI", C_INK);
-    ui_row(3, "SYNC", set.sync_int ? "INTERNAL" : "AUTO", C_INK);
+    ui_row(2, "TEMPO", v, C_INK);
+    param_row(3, PR_LEVEL, C_INK);
 }
 
 /* ------------------------------------------------------------------------------------- knobs and keys */
@@ -1094,7 +1168,8 @@ static int8_t knob_param(uint8_t page, uint32_t k)   /* the setting a knob turns
     case P_EDIT: return (int8_t)((edit2 ? PR_GLITCH : PR_THROAT) + k);
     case P_ENV: return (int8_t)(PR_ATK + k);
     case P_LFO: return (int8_t)(PR_LFO_TGT + k);
-    case P_ARP: return (int8_t)(PR_ARP_PAT + k);
+    case P_ARP: return (int8_t)(k == 3u && pat.v[PR_ARP_ON] == 2u ? PR_GLIDE : PR_ARP_PAT + k);
+    case P_GLO: return !glo2 && k == 3u ? (int8_t)PR_LEVEL : -1;
     default: return -1;
     }
 }
@@ -1120,11 +1195,14 @@ static void edit_page(uint8_t page, const int32_t s[4])
             if (k == 1) seqset.gate = (uint8_t)step_clamp(seqset.gate, s[k] * 5, 5, 100);
             if (k == 2 && seq.n) seq.n = (uint8_t)step_clamp(seq.n, s[k], 1, SEQ_MAX);
             if (k == 3) seqset.motion = (uint8_t)step_clamp(seqset.motion, s[k], 0, MOTION_SPEEDS - 1);
+        } else if (glo2) {
+            if (k == 0) { set.ch = (uint8_t)step_clamp(set.ch, s[k], 0, 16); midi_ch = set.ch; }
+            if (k == 1) { set.sync_int = s[k] > 0; clock_set_sync(set.sync_int); }
         } else {
-            if (k == 0) { set.tempo = (uint8_t)step_clamp(set.tempo, s[k], 40, 240); clk_tempo = set.tempo; }
-            if (k == 1) { set.xpose = (int8_t)step_clamp(set.xpose, s[k], -12, 19); held_publish(); }
-            if (k == 2) { set.ch = (uint8_t)step_clamp(set.ch, s[k], 0, 16); midi_ch = set.ch; }
-            if (k == 3) { set.sync_int = s[k] > 0; clock_set_sync(set.sync_int); }
+            if (k == 0) set.key = (uint8_t)((set.key + 120 + s[k]) % 12);
+            if (k == 1) set.scale = (uint8_t)(((int32_t)set.scale + (int32_t)SCALE_COUNT * 4 + s[k]) % (int32_t)SCALE_COUNT);
+            if (k == 2) { set.tempo = (uint8_t)step_clamp(set.tempo, s[k], 40, 240); clk_tempo = set.tempo; }
+            if (k <= 1) { scale_apply(); held_publish(); }
         }
     }
 }
@@ -1152,7 +1230,9 @@ static const char *page_title(uint8_t page)
     case P_EDIT: return edit2 ? "EDIT  BEND" : "EDIT  THROAT";
     case P_ENV: return "ENV  A WORD";
     case P_LFO: return pat.v[PR_LFO_ON] ? "LFO  ON" : "LFO  OFF";
-    case P_ARP: return !pat.v[PR_ARP_ON] ? "ARP  OFF" : pat.v[PR_ARP_LATCH] ? "ARP  LATCH" : "ARP  ON";
+    case P_ARP: return !pat.v[PR_ARP_ON] ? "ARP  OFF" : pat.v[PR_ARP_ON] == 2u ? (pat.v[PR_ARP_LATCH] ? "ARP  NOTES  L" : "ARP  NOTES") :
+                       pat.v[PR_ARP_LATCH] ? "ARP  WORDS  L" : "ARP  WORDS";
+    case P_GLO: return glo2 ? "GLO  MIDI" : "GLO";
     case P_SEQ: return rec_on ? "SEQ  REC" : clk_run ? "SEQ  >" : "SEQ";
     default: return "GLO";
     }
@@ -1164,6 +1244,7 @@ static uint16_t title_colour(uint8_t page)
     case P_HOME: return C_GREEN;
     case P_EDIT: return edit2 ? C_AMBER : C_GREEN;
     case P_FX: return fx2 ? C_AMBER : C_GREEN;
+    case P_ARP: return pat.v[PR_ARP_ON] == 2u ? C_AMBER : C_INK;
     case P_SEQ: return rec_on ? C_RED : C_INK;
     default: return C_INK;
     }
@@ -1177,12 +1258,13 @@ static void draw_footer(uint8_t page)
     case P_EDIT: ui_footer(edit2 ? "EDIT: THE THROAT" : "EDIT: THE BENDS", C_OFF); break;
     case P_ENV: ui_footer("HOW A KEY SAYS ITS WORD", C_OFF); break;
     case P_LFO: ui_footer("LFO: ON / OFF", C_OFF); break;
-    case P_ARP: ui_footer(pat.v[PR_ARP_LATCH] ? "HOLD ARP: LATCH OFF" : "ARP: ON/OFF  HOLD: LATCH", C_OFF); break;
+    case P_ARP: ui_footer(pat.v[PR_ARP_LATCH] ? "HOLD ARP: LATCH OFF" : "ARP: WORDS/NOTES  HOLD: LATCH", C_OFF); break;
+    case P_GLO: ui_footer(glo2 ? "GLO: KEY AND SCALE" : "KEYS: THE KEY  GLO: MIDI", C_OFF); break;
     case P_SEQ:
         ui_footer(rec_on ? (clk_run ? "TURN KNOBS: MOTION" : "REC: DONE  SEL: A REST") :
                   seq.n || lanes_used() ? "PLAY, THEN REC: KNOBS" : "REC: RECORD WORDS", rec_on ? C_RED : C_OFF);
         break;
-    default: ui_footer("KEYS: TRANSPOSE THE SEQ, ARP", C_OFF); break;
+    default: break;
     }
 }
 
@@ -1190,7 +1272,7 @@ static void draw_footer(uint8_t page)
 static uint32_t page_state(uint8_t page)
 {
     uint32_t h = 2166136261u;
-    MIX(edit2); MIX(fx2); MIX(set.octave); MIX(set.xpose); MIX(set.deck);
+    MIX(edit2); MIX(fx2); MIX(glo2); MIX(set.octave); MIX(set.key); MIX(set.scale); MIX(set.deck);
     for (uint32_t i = 0; i < NPARAM; i++) MIX(pat.v[i]);
     switch (page) {
     case P_HOME:
@@ -1204,7 +1286,7 @@ static uint32_t page_state(uint8_t page)
         break;
     case P_FX: if (fx2) { MIX(gc_live); MIX(gc_w >> 11); } break;
     case P_LFO: MIX(lfo_ph_pub >> 25); break;
-    case P_ARP: MIX(held_seq); MIX(arp_step_pub); for (uint32_t i = 0; i < held_n; i++) MIX(set.keymap[held_key[i] % NKEYS]); break;
+    case P_ARP: MIX(held_seq); MIX(arp_step_pub); MIX(sung_pub >> 4); for (uint32_t i = 0; i < held_n; i++) MIX(set.keymap[held_key[i] % NKEYS]); break;
     case P_SEQ:
         MIX(seq.n); MIX(seq_step_pub); MIX(rec_on); for (uint32_t i = 0; i < seq.n; i++) MIX(set.keymap[(seq.key[i] + 26u) % NKEYS] ^ seq.key[i] << 12);
         MIX(motion_pos() >> 8);
@@ -1218,7 +1300,7 @@ static uint32_t page_state(uint8_t page)
 static uint32_t row_state(uint8_t page)
 {
     uint32_t h = 2166136261u;
-    MIX(edit2); MIX(fx2); MIX(set.xpose);
+    MIX(edit2); MIX(fx2); MIX(glo2); MIX(set.key); MIX(set.scale);
     for (uint32_t i = 0; i < NPARAM; i++) MIX(pat.v[i]);
     if (page == P_SEQ) { MIX(seqset.rate); MIX(seqset.gate); MIX(seq.n); MIX(seqset.motion); MIX(lanes_used()); }
     if (page == P_GLO) { MIX(set.tempo); MIX(set.ch); MIX(set.sync_int); MIX(bpm_now()); MIX(clk_ext()); }
@@ -1234,7 +1316,7 @@ static void draw_page(uint8_t page, uint8_t whole)
     case P_EDIT: if (edit2) draw_bend_pic(); else draw_throat_pic(); if (whole) draw_edit_rows(); break;
     case P_ENV: draw_env_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)(PR_ATK + k), C_GREEN); break;
     case P_LFO: draw_lfo_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)(PR_LFO_TGT + k), C_INK); break;
-    case P_ARP: draw_arp_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)(PR_ARP_PAT + k), C_GREEN); break;
+    case P_ARP: draw_arp_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)knob_param(P_ARP, k), pat.v[PR_ARP_ON] == 2u ? C_AMBER : C_GREEN); break;
     case P_SEQ: draw_seq_pic(); if (whole) draw_seq_rows(); break;
     default: draw_glo_pic(); if (whole) draw_glo_rows(); break;
     }
@@ -1245,7 +1327,8 @@ static void app_idle(void) { if (idle_ok) midi_poll(1); }
 
 static void settings_fresh(void)
 {
-    set.ver = SET_VER; set.ch = 0; set.sync_int = 0; set.tempo = 100; set.deck = D_SENTENCE; set.octave = 0; set.xpose = 0;
+    set.ver = SET_VER; set.ch = 0; set.sync_int = 0; set.tempo = 100; set.deck = D_SENTENCE; set.octave = 0; set.key = 0;
+    set.scale = SCALE_DEFAULT;
     deal(1);
 }
 
@@ -1257,7 +1340,7 @@ static void app_main(void)
     uint32_t long_done = 0, was_on_page = 0;
     uint8_t page = P_HOME, drawn_page = 0xFF;
     uint32_t prev_keys = 0, drawn_state = 0, drawn_rows = 0, drawn_footer = ~0u, title_state = ~0u, drawn_line = ~0u;
-    uint32_t said_seen = 0;
+    uint32_t said_seen = 0, glo_keys = 0;
     uint8_t greeted = 0;
     static char msg[48];
 #if !BOARD_SMK37
@@ -1274,7 +1357,9 @@ static void app_main(void)
     if (set.tempo < 40u || set.tempo > 240u) set.tempo = 100;
     if (set.deck >= NDECKS) set.deck = D_SENTENCE;
     if (set.octave < -2 || set.octave > 2) set.octave = 0;
-    if (set.xpose < -12 || set.xpose > 19) set.xpose = 0;
+    if (set.key > 11u) set.key = 0;
+    if (set.scale >= SCALE_COUNT) set.scale = SCALE_DEFAULT;
+    scale_apply();
     for (uint32_t k = 0; k < NKEYS; k++) if (set.keymap[k] >= NWORDS) { deal(1); break; }
     set.sync_int &= 1u;
     midi_ch = set.ch;
@@ -1328,7 +1413,7 @@ static void app_main(void)
                 if (i == BTN_ARP) {
                     long_done |= bit;
                     pat.v[PR_ARP_LATCH] = !pat.v[PR_ARP_LATCH];
-                    if (pat.v[PR_ARP_LATCH]) { pat.v[PR_ARP_ON] = 1; say("ARP LATCH: LET GO, IT GOES ON"); }
+                    if (pat.v[PR_ARP_LATCH]) { if (!pat.v[PR_ARP_ON]) pat.v[PR_ARP_ON] = 1; say("ARP LATCH: LET GO, IT GOES ON"); }
                     else { arp_unlatch(); say("ARP LATCH OFF"); }
                 }
                 if (i == BTN_SEL && !(rec_on && !clk_run)) {
@@ -1340,11 +1425,13 @@ static void app_main(void)
                 if (i == BTN_EDIT && (was_on_page & bit)) edit2 = !edit2;
                 if (i == BTN_FX && (was_on_page & bit)) fx2 = !fx2;
                 if (i == BTN_LFO && (was_on_page & bit)) { pat.v[PR_LFO_ON] = !pat.v[PR_LFO_ON]; say(pat.v[PR_LFO_ON] ? "LFO ON" : "LFO OFF"); }
-                if (i == BTN_ARP && (was_on_page & bit)) {
+                if (i == BTN_ARP && (was_on_page & bit)) {   /* OFF -> WORDS -> NOTES -> OFF */
                     all_off();
-                    pat.v[PR_ARP_ON] = !pat.v[PR_ARP_ON];
-                    say(pat.v[PR_ARP_ON] ? "ARP ON" : "ARP OFF");
+                    pat.v[PR_ARP_ON] = (uint8_t)((pat.v[PR_ARP_ON] + 1u) % 3u);
+                    static const char *const arp_say[3] = {"ARP OFF", "ARP: THE HELD WORDS", "ARP NOTES: KEYS HERE ARE NOTES"};
+                    say(arp_say[pat.v[PR_ARP_ON]]);
                 }
+                if (i == BTN_GLO && (was_on_page & bit)) glo2 = !glo2;
                 if (i == BTN_PLAY) clock_toggle();
                 if (i == BTN_REC) {
                     rec_on = !rec_on;
@@ -1408,15 +1495,16 @@ static void app_main(void)
         prev_keys = keys;
         keys_down_now = keys;
         for (uint32_t k = 0; k < NKEYS; k++) {
-            if (up >> k & 1u) { if (page != P_GLO || (down_map >> k & 1u)) play_key(0, (uint8_t)k); }
+            if (up >> k & 1u) { if (!(glo_keys >> k & 1u)) play_key(0, (uint8_t)k, page == P_ARP); glo_keys &= ~(1u << k); }
             if (down >> k & 1u) {
-                if (page == P_GLO) {
-                    set.xpose = (int8_t)((int32_t)k - 7);
+                if (page == P_GLO) {            /* GLO: the key */
+                    glo_keys |= 1u << k;
+                    set.key = (uint8_t)((5u + k) % 12u);
+                    scale_apply();
                     held_publish();
-                    char *p = put_str(msg, "SEQ ARP ");
-                    if (set.xpose) put_str(put_num(p, set.xpose, 1), " SEMI"); else put_str(p, "AS SPOKEN");
+                    put_str(put_str(put_str(put_str(msg, "KEY "), pc_names[set.key]), " "), scales[scale_now.scale].name);
                     say(msg);
-                } else play_key(1, (uint8_t)k);
+                } else play_key(1, (uint8_t)k, page == P_ARP);
             }
         }
 
@@ -1424,7 +1512,7 @@ static void app_main(void)
         if (again_n && !voice_busy && now - again_at > 80u) {
             uint32_t i = again_back ? again_n - 1u - again_pos : again_pos;
             uint32_t w = said[i % SAID_MAX];
-            ev_send(EV_SAY, w, set.xpose * 256);
+            ev_send(EV_SAY, w, key_offset() * 256);
             again_at = now;
             if (++again_pos >= again_n) again_n = 0;
         }
@@ -1439,7 +1527,8 @@ static void app_main(void)
         /* ---- LEDs: the keys held lit, the one speaking glows. SEL: lit while it says it again */
         for (uint32_t k = 0; k < NKEYS; k++) {
             fm1_led_key(KEY_LED(k), keys >> k & 1u);
-            fm1_led_key_glow(KEY_LED(k), word_pub >= 0 && k == last_key);
+            uint8_t notes_here = (page == P_ARP && pat.v[PR_ARP_ON] == 2u) || page == P_GLO;
+            fm1_led_key_glow(KEY_LED(k), notes_here ? scale_contains((uint8_t)((5u + k) % 12u)) : word_pub >= 0 && k == last_key);
         }
         static uint32_t beat_seen, beat_t;
         if (clk_ui_beat != beat_seen) { beat_seen = clk_ui_beat; beat_t = now; }
@@ -1461,7 +1550,8 @@ static void app_main(void)
         fm1_led_key(BTN_LFO, page == P_LFO);
         fm1_led_key_glow(BTN_LFO, pat.v[PR_LFO_ON] && pat.v[PR_LFO_DEPTH]);
         fm1_led_key(BTN_ARP, page == P_ARP);
-        fm1_led_key_glow(BTN_ARP, pat.v[PR_ARP_ON]);
+        fm1_led_key_glow(BTN_ARP, pat.v[PR_ARP_ON] != 0);
+        fm1_led_key_glow(BTN_GLO, sung_pub >= 0);
         fm1_led_key(BTN_GLO, page == P_GLO);
         fm1_led_key(BTN_SAVE, message && message == msg && now - message_at < 1500u && preset >= FACTORY);
 
@@ -1498,7 +1588,7 @@ static void app_main(void)
             drawn_rows = rs;
         }
         uint32_t fs = (uint32_t)(uintptr_t)message ^ message_at * 31u ^ (uint32_t)page << 3 ^ (uint32_t)pat.v[PR_ARP_ON] << 9 ^
-                      (uint32_t)rec_on << 10 ^ (uint32_t)edit2 << 11 ^ (uint32_t)fx2 << 12 ^ (uint32_t)clk_run << 16 ^ (uint32_t)(seq.n != 0) << 17 ^
+                      (uint32_t)rec_on << 10 ^ (uint32_t)edit2 << 11 ^ (uint32_t)glo2 << 13 ^ (uint32_t)fx2 << 12 ^ (uint32_t)clk_run << 16 ^ (uint32_t)(seq.n != 0) << 17 ^
                       lanes_used() << 18 ^ (uint32_t)pat.v[PR_ARP_LATCH] << 21;
         if (fs != drawn_footer) {
             if (message) ui_footer(message, C_INK); else draw_footer(page);

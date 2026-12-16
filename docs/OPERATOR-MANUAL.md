@@ -17,12 +17,15 @@ VERBATIM is that chip in the FM-1, with **a word on every key**.
 - Then **bend the chip**: move its throat, take bits away, flip them as it reads, make it stutter or read backwards.
   The words turn into gibberish, and that is allowed.
 - The **SEQ** records words, so you can program sentences; the **ARP** says the words you hold, one after another.
+- Or **make it sing**: set the ARP to **NOTES** and the keys on its page become notes, in the KEY and SCALE of GLO.
+  Every word, from the SEQ or the keys, is then sung on the ARP's note, its vowel held to fill the note (SING),
+  sliding from note to note (GLIDE), with a vibrato that comes in once a note is held (VIBRATO).
 
 ```
  a key ─► its WORD (593 in memory, 27 on the keys: HOLD HOME, DECK)
-            │  frame by frame, 40 a second (SPEED, DRAWL, STUTTER, BACKWARDS, GLITCH)
+            │  frame by frame, 40 a second (SPEED, SING, STUTTER, BACKWARDS, GLITCH)
             ▼
-   ENERGY, PITCH (+ PITCH, MELODY, OCT), BUZZ or HISS (VOICING, BUZZ), K1..K10 (MOUTH, BITS)
+   ENERGY, PITCH (+ PITCH, MELODY, OCT; or the ARP's NOTES, GLIDE, VIBRATO), BUZZ or HISS (VOICING, BUZZ), K1..K10 (MOUTH, BITS)
             │
    buzz / hiss ─► the 10-stage lattice (THROAT: the chip's clock) ─► ENV ─┬─────────────────┬─► LIMITER ─► out
                                                                           ├─► GRAIN DELAY ──┤
@@ -57,11 +60,11 @@ VERBATIM's words were said by a speech program, cut into 25 ms frames and coded 
 | **HOME** | The words on the keys. **Hold HOME: 27 new words.** |
 | **FX** | GRAIN DELAY. FX again: GRAIN CLOUD. |
 | **EDIT** | THROAT: the chip's throat. EDIT again: BEND. |
-| **ENV** | How a key says its word: ATTACK, RELEASE, MODE, DRAWL. |
+| **ENV** | How a key says its word: ATTACK, RELEASE, MODE, SING. |
 | **LFO** | The LFO. LFO again: on / off. |
-| **ARP** | The arpeggiator. ARP again: on / off. **Hold ARP: LATCH** (the words keep coming when you let go). |
+| **ARP** | The arpeggiator. ARP again: **OFF**, **WORDS**, **NOTES** (it sings). **Hold ARP: LATCH** (it keeps going when you let go). |
 | **SEQ** | The sequencer and the motion lanes. Hold SEQ: clear the words. |
-| **GLO** | Tempo, MIDI; here the keys transpose the SEQ and the ARP. |
+| **GLO** | KEY, SCALE, TEMPO, LEVEL; here the keys set the KEY. GLO again: MIDI. |
 | **SEL** | **SAY IT AGAIN**: the last words you played (a pause of 3 seconds starts a new sentence). **Hold SEL**: the same words, the last one first. While recording words with the transport stopped: a rest. |
 | **OCT− / OCT+** | The voice an octave down or up (−2 .. +2): a giant, a chipmunk. |
 | **PLAY** | Starts and stops the SEQ and the motion lanes (a MIDI clock's transport follows). |
@@ -73,7 +76,7 @@ VERBATIM's words were said by a speech program, cut into 25 ms frames and coded 
 | **SELECT** | Changes the word on the last key you played, through the whole bank, one word a click (it says each one). |
 | **ALGORITHM** | The **DECK**: where the words come from. Turning it deals 27 words from the new deck. |
 | **PRESETS** | The voices: 8 factory, 8 USER |
-| **Knobs 1–4** | The four rows of the page (on HOME: PITCH, SPEED, MELODY, LEVEL) |
+| **Knobs 1–4** | The four rows of the page (on HOME: PITCH, SPEED, MELODY, VIBRATO) |
 
 ## HOME: the words
 
@@ -90,7 +93,7 @@ to 18, the third keys 19 to 27. A word on a **black key** is blue, with a blue m
 | 1 **PITCH** | The voice up or down, in semitones (AS SPOKEN in the middle). |
 | 2 **SPEED** | 25 % to 400 %: the frames go slower or faster. The pitch does not change (the chip can do that: the speed is how fast it reads frames, the pitch is the buzz inside them). |
 | 3 **MELODY** | The word's own tune. **FLAT**: a robot on one note. **AS SPOKEN** (the middle). **SING-SONG**: the ups and downs twice as wide. |
-| 4 **LEVEL** | How loud. |
+| 4 **VIBRATO** | How wide a vibrato (up to 0.6 of a semitone either way, at 5.6 Hz). It waits: it comes in a quarter of a second into a word or a sung note, as a singer's does. |
 
 HOME shows the words, so a knob's value shows on the hint line at the bottom as you turn it.
 
@@ -138,14 +141,14 @@ knobs.
 
 ## ENV: how a key says its word
 
-<p align="center"><img src="screenshots/env.png" width="320" alt="ENV: AS LONG AS YOU HOLD, how loud over two seconds; ATTACK, RELEASE, MODE, DRAWL"></p>
+<p align="center"><img src="screenshots/env.png" width="320" alt="ENV: AS LONG AS YOU HOLD, how loud over two seconds; ATTACK, RELEASE, MODE GATE, SING OFF: SPOKEN"></p>
 
 | Knob | |
 | --- | --- |
 | 1 **ATTACK** | AT ONCE, or a fade in up to a few seconds. |
 | 2 **RELEASE** | How long it takes to fade at the end. The chip keeps the last sound of the word while it fades, so a long RELEASE lets every word ring out on its last vowel. |
 | 3 **MODE** | **ONE SHOT**: a tap says the whole word. **GATE**: it speaks as long as you hold the key. **FREEZE**: hold the key and the word stops on its loudest vowel and holds it there, as long as you hold; let go and it says the rest. **LOOP**: hold the key and the word comes round again and again. |
-| 4 **DRAWL** | The loud vowels last longer (up to 3 times), the consonants stay short: a slow, lazy voice. |
+| 4 **SING** | **OFF: SPOKEN**, or how much of its note a word fills. A singer holds the vowel and keeps the consonants short: with SING the word stops on its loudest vowel and holds it until the rest of the word just fits the note: the SEQ's step or the ARP's (times GATE), at 100 % the whole of it. A key: as long as you hold it. It works on spoken words too: a drawl. |
 
 SAY IT AGAIN, SELECT and the name at power-on always say a word whole, whatever the MODE.
 
@@ -199,16 +202,29 @@ LFO again: on / off.
 
 ## ARP
 
-<p align="center"><img src="screenshots/arp.png" width="320" alt="ARP ON: the held words THEIR MUSEUM SOME, the one being said in amber; PATTERN, RATE, RANGE, GATE"></p>
+<p align="center"><img src="screenshots/arp.png" width="320" alt="ARP WORDS: the held words THEIR MUSEUM SOME, the one being said in amber; PATTERN, RATE, RANGE, GATE"> <img src="screenshots/arp-notes.png" width="320" alt="ARP NOTES L (latched): the notes C3 E3, E3 being sung in amber, and a line for the note sung now; PATTERN, RATE, RANGE, GLIDE"></p>
 
-Hold some keys: the ARP says their words one after another, at the tempo. The page shows them in the order it says
+**ARP again** goes round **OFF**, **WORDS**, **NOTES**.
+
+**WORDS.** Hold some keys: the ARP says their words one after another, at the tempo. The page shows them in the order it says
 them, the one being said in amber. **PATTERN** (UP, DOWN, UP DOWN, RANDOM, AS PLAYED: up and down are along the
 keyboard), **RATE** (1 BAR, 1/2 D, 1/2, 1/4 D, 1/4, 1/8 D, 1/4 T, 1/8, 1/8 T, 1/16, 1/16 T, 1/32), **RANGE** (1 to 3: the same words again an octave higher, in blue),
 **GATE** (how much of each step the word may speak, in GATE mode). The ARP says the words the keys have **now**: hold
 HOME while it plays (LATCH) and it goes on with the new words.
 
-ARP again: on / off. **Hold ARP: LATCH**: the words keep coming when you let go, both hands free for the knobs. Play
-new keys (after letting go of all of them) and they replace the old ones.
+**Hold ARP: LATCH**: it keeps going when you let go, both hands free for the knobs. Play new keys (after letting go of
+all of them) and they replace the old ones.
+
+**NOTES: it sings.** On the ARP page the keys are now **notes**, snapped to the KEY and SCALE of GLO (the lowest key
+sings F2, the chip's own voice sits near A2). Hold or latch a few: the ARP steps through them at its RATE, but it says
+nothing itself. It is the tune: **every word VERBATIM says is sung on the ARP's note now**, the SEQ's words and the
+words you play on HOME alike, with the word's own tune flat. Program a sentence in the SEQ, latch a chord or a few
+notes in the ARP, press PLAY: the sentence sings. On the other pages the keys are still words.
+
+The page shows the notes in the order the ARP sings them (amber: the one now; blue: an octave up, RANGE) and, under
+them, a line for the note being sung, sliding when GLIDE is up. In NOTES the fourth knob is **GLIDE**: OFF (each note
+at once) to 0.7 s (the voice slides from note to note). The vowel holds to fill each note with **SING** (ENV), and
+**VIBRATO** (HOME) comes in on long notes. The SINGER voice has all of it set.
 
 ## SEQ: sentences, and MOTION
 
@@ -235,18 +251,21 @@ The SEQ and the motion are not saved.
 
 ## GLO
 
-<p align="center"><img src="screenshots/glo.png" width="320" alt="GLO: the keyboard, C in green, the key 2 semitones up in amber: SEQ ARP +2 SEMI; TEMPO, TRANSPOSE, MIDI CH, SYNC"></p>
+<p align="center"><img src="screenshots/glo.png" width="320" alt="GLO: D MAJOR, the keyboard with the scale's notes in green and D in amber; KEY D, SCALE MAJOR, TEMPO 100 BPM, LEVEL 80%"></p>
 
-There is no scale in VERBATIM: the words are not notes. On the GLO page (and only there) **the keys transpose the SEQ
-and the ARP**: the C in the middle of the keyboard (the 8th key) is no transposition, every key above or below moves
-their voice that many semitones. Their words stay the same.
+The **KEY** and the **SCALE** the ARP's NOTES are sung in, with the same scales as BUOY and ORRERY (major, minor, the
+pentatonics, the modes, and many from around the world). The keyboard shows the scale's notes (green) and the key
+(amber). On the GLO page (and only there) **a key sets the KEY**. When the ARP plays WORDS, the KEY also moves the
+voice of the SEQ and the ARP (C: as spoken; up to 5 semitones up or 6 down).
 
 | Knob | |
 | --- | --- |
-| 1 **TEMPO** | 40 .. 240 BPM (a MIDI clock leads when there is one) |
-| 2 **TRANSPOSE** | The same transposition by hand (−12 .. +19) |
-| 3 **MIDI CH** | OMNI or 1–16 |
-| 4 **SYNC** | AUTO (a MIDI clock leads when there is one), INTERNAL |
+| 1 **KEY** | C .. B |
+| 2 **SCALE** | The scale's name |
+| 3 **TEMPO** | 40 .. 240 BPM (a MIDI clock leads when there is one) |
+| 4 **LEVEL** | How loud VERBATIM is |
+
+**GLO again: MIDI.** **MIDI CH** (OMNI or 1–16) and **SYNC** (AUTO: a MIDI clock leads when there is one; INTERNAL).
 
 ## The voices
 
@@ -255,10 +274,11 @@ their voice that many semitones. Their words stay the same.
 | **VERBATIM** | The chip as it is: 8 kHz, its own chirp, the words as spoken. |
 | **ROBOT** | All buzz, flat, a saw for a buzz, a short grain delay. |
 | **WHISPER** | All hiss, slower, in a thick cloud. |
-| **GIANT** | A slow clock (a big throat), low and slow, its repeats an octave down. |
+| **GIANT** | A slow clock (a big throat), low and slow, drawled (SING), its repeats an octave down. |
 | **CHIPMUNK** | A fast clock, high and quick. |
 | **BROKEN TOY** | Glitches, stutters, fewer bits, a pulse for a buzz. |
-| **CATHEDRAL** | Sing-song, drawled, FREEZE, a slow attack, a full cloud with shimmer, a slow vibrato. |
+| **CATHEDRAL** | Sing-song, SING, FREEZE, a slow attack, a full cloud with shimmer, a slow vibrato. |
+| **SINGER** | It sings: the ARP on NOTES and latched (go to the ARP page and play a few notes), SING full, GLIDE, VIBRATO, the TMS5220's softer buzz, a cloud. Record a sentence in the SEQ and press PLAY. |
 | **MIRROR** | Every word backwards, the later chirp, backwards grains in the delay. |
 
 ## MIDI
@@ -266,7 +286,7 @@ their voice that many semitones. Their words stay the same.
 Notes in (on MIDI CH) say the word of the key they fall on: F3 is the first key, and every 27 notes the keys come round
 again. The keys go out as notes (F3 upward). **CC 20** PITCH, **21** SPEED, **22** MELODY, **23** THROAT, **24** MOUTH,
 **25** VOICING, **26** BITS, **27** GLITCH, **28** STUTTER, **CC 80** (127): new words. CC 1: the LFO's depth. CC 7: the
-volume. Program change: the voice. Clock in: the tempo and the transport (SYNC AUTO).
+volume. Program change: the voice. With the ARP on NOTES, the keys of its page go out as the notes they sing. Clock in: the tempo and the transport (SYNC AUTO).
 
 ## Safe for your ears
 

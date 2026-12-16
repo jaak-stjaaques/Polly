@@ -16,8 +16,8 @@ VERBATIM is a **talking chip with a word on every key**, on the **M‑VAVE FM‑
 chip of the 1978 Speak & Spell, rebuilt from MAME's emulation: a buzz or a hiss goes through a 10‑stage lattice filter,
 the throat, and every 25 ms a frame of about 50 bits tells it how to shape the next sound. VERBATIM knows **593 words**
 coded that way, and the 27 keys say 27 of them. **Hold HOME** and 27 new ones are drawn at random. Play them in any
-order, record them into the SEQ as sentences, then bend the chip until the words turn into gibberish. It is not made to
-play notes.
+order, record them into the SEQ as sentences, then bend the chip until the words turn into gibberish. Or **make the
+sentences sing**: set the ARP to NOTES and every word is sung on its notes, in the key and scale you choose.
 
 - **593 words in memory**: nouns, verbs, colours, creatures, the sea and the sky, food, robot talk, numbers, the
   alphabet. Each is TMS5100 data, about 1,700 bits a second, the way the Speak & Spell kept its words.
@@ -33,13 +33,17 @@ play notes.
   BITS (49 bits a frame down to 13).
 - **The bends**, circuit bending without a soldering iron: GLITCH (bits flip as the chip reads a frame), STUTTER,
   BACKWARDS, BUZZ (the TMS5100's chirp, the TMS5220's, a pulse, a saw).
-- **ENV**: ATTACK, RELEASE, MODE (ONE SHOT, GATE, **FREEZE**: hold the key and the vowel holds, LOOP), DRAWL.
+- **ENV**: ATTACK, RELEASE, MODE (ONE SHOT, GATE, **FREEZE**: hold the key and the vowel holds, LOOP), SING.
+- **It sings**: ARP again goes OFF, WORDS, **NOTES**. In NOTES the keys of the ARP page are notes, snapped to the KEY
+  and SCALE of GLO (BUOY's and ORRERY's scales), and every word is sung on the ARP's note, the word's own tune flat.
+  **SING** holds the vowel to fill the note, **GLIDE** slides between notes, **VIBRATO** comes in on long notes. The
+  pitch moves and the mouth does not, so a word sung high keeps its vowels. The SINGER voice has it all set.
 - **Random sentences**: the SEQ (32 steps) and the ARP say the words the keys have *now*, so HOLD HOME turns the same
   SEQ into a new sentence. Their RATE goes from 1 BAR to 1/32, dotted and triplets too.
 - **Granular effects**: a GRAIN DELAY (its repeats re-pitched an octave down to an octave up, backwards or at
   random, climbing with FEEDBACK) and a GRAIN CLOUD (a reverb of scattered grains, with SHIMMER).
 - An LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), 4 lanes of recorded knob
-  moves, 8 voices and 8 USER slots. Every button does what it says; one page each.
+  moves, 9 voices and 8 USER slots. Every button does what it says; one page each.
 - **Dinghy inside**: MIDI clock sync, MIDI in and out, USB audio, FM‑1 Mirror, the backup page.
 
 [Read the operator manual](docs/OPERATOR-MANUAL.md) · [Credits and licenses](LICENSING.md) · [Changelog](CHANGELOG.md)
