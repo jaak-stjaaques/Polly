@@ -27,9 +27,7 @@ VERBATIM is that chip in the FM-1, with **a word on every key**.
             ▼
    ENERGY, PITCH (+ PITCH, MELODY, OCT; or the ARP's NOTES, GLIDE, VIBRATO), BUZZ or HISS (VOICING, BUZZ), K1..K10 (MOUTH, BITS)
             │
-   buzz / hiss ─► the 10-stage lattice (THROAT: the chip's clock) ─► ENV ─┬─────────────────┬─► LIMITER ─► out
-                                                                          ├─► GRAIN DELAY ──┤
-                                                                          └─► GRAIN CLOUD ──┘
+   buzz / hiss ─► the 10-stage lattice (THROAT: the chip's clock) ─► ENV ─► SPACE ─► ECHO ─► LIMITER ─► out
 ```
 
 At power-on VERBATIM says its name once, then waits for you.
@@ -58,7 +56,7 @@ VERBATIM's words were said by a speech program, cut into 25 ms frames and coded 
 | Button | What it does |
 | --- | --- |
 | **HOME** | The words on the keys. **Hold HOME: 27 new words.** |
-| **FX** | GRAIN DELAY. FX again: GRAIN CLOUD. |
+| **FX** | The SPACE page: reverb and echo. |
 | **EDIT** | THROAT: the chip's throat. EDIT again: BEND. |
 | **ENV** | How a key says its word: ATTACK, RELEASE, MODE, SING. |
 | **LFO** | The LFO. LFO again: on / off. |
@@ -152,40 +150,12 @@ knobs.
 
 SAY IT AGAIN, SELECT and the name at power-on always say a word whole, whatever the MODE.
 
-## FX: GRAIN DELAY
+## FX: the space
 
-<p align="center"><img src="screenshots/grain-delay.png" width="320" alt="GRAIN DELAY: the word, then its repeats as little grains climbing higher and fading; TIME 1/8 D, PITCH OCT UP, FEEDBACK 60%, MIX 30%"></p>
+<p align="center"><img src="screenshots/fx.png" width="320" alt="SPACE: the room's arch and the echo's repeats; SPACE, REVERB, ECHO TIME, ECHO"></p>
 
-Both effects are **granular**: they keep what was said in a memory and play it back as **grains**, short slices with
-a soft fade in and out, many at a time. A grain can be read faster (higher), slower (lower) or backwards without
-changing how long the sound lasts.
-
-The **GRAIN DELAY** repeats the words a TIME later, re-pitched. Its repeats go back into its memory (FEEDBACK), so with
-OCT UP each repeat climbs another octave, a staircase of chipmunks; with OCT DOWN they sink into giants. The picture
-shows the word and its repeats: as high as PITCH takes them, as loud as FEEDBACK leaves them.
-
-| Knob | |
-| --- | --- |
-| 1 **TIME** | 1/16, 1/8, 1/8 D, 1/4, 1/4 D, 1/2, at the tempo (D: dotted) |
-| 2 **PITCH** | **OCT DOWN**, **5TH DOWN**, **UNISON**, **5TH UP**, **OCT UP**, **BACKWARDS** (each grain read from its end), **RANDOM** (each grain one of those, by chance) |
-| 3 **FEEDBACK** | How much of each repeat comes round again: OFF is one repeat; high, a long trail. Each time round a little darker. |
-| 4 **MIX** | How loud the repeats are. |
-
-## FX again: GRAIN CLOUD
-
-<p align="center"><img src="screenshots/grain-cloud.png" width="320" alt="GRAIN CLOUD: the last 0.7 seconds, the grains sounding now as dots, the ones an octave up in amber; SIZE 60%, DENSITY 50%, SHIMMER 40%, MIX 50%"></p>
-
-A reverb made of grains: up to eight at a time, each from a different moment of the last 0.7 s, scattered across left
-and right, fed back so the cloud hangs on after the word. The picture is that memory: now on the right, 0.7 s ago on
-the left. The dots are the grains sounding now, where in the memory they read and as big as their window is open
-(amber: an octave up); the shapes under them show how the cloud is set.
-
-| Knob | |
-| --- | --- |
-| 1 **SIZE** | Small: short grains from just now, a small room. Big: long grains from up to 0.7 s back and a longer tail, a cathedral of words. |
-| 2 **DENSITY** | How many grains at once (1 to 6): a few clear ones, or a thick fog. |
-| 3 **SHIMMER** | How many grains go an octave up; they go round again, so the shimmer rises into the tail. |
-| 4 **MIX** | How loud the cloud is. |
+**SPACE**: from a room to a cathedral (the reverb's size and its tail). **REVERB**: how much. **ECHO TIME** (1/16 to
+1/2, at the tempo; D: dotted) and **ECHO**: how much, and the more, the more repeats.
 
 ## LFO
 
@@ -272,14 +242,14 @@ voice of the SEQ and the ARP (C: as spoken; up to 5 semitones up or 6 down).
 | | |
 | --- | --- |
 | **VERBATIM** | The chip as it is: 8 kHz, its own chirp, the words as spoken. |
-| **ROBOT** | All buzz, flat, a saw for a buzz, a short grain delay. |
-| **WHISPER** | All hiss, slower, in a thick cloud. |
-| **GIANT** | A slow clock (a big throat), low and slow, drawled (SING), its repeats an octave down. |
+| **ROBOT** | All buzz, flat, a saw for a buzz, a short echo. |
+| **WHISPER** | All hiss, slower, in a big room. |
+| **GIANT** | A slow clock (a big throat), low and slow, drawled (SING). |
 | **CHIPMUNK** | A fast clock, high and quick. |
 | **BROKEN TOY** | Glitches, stutters, fewer bits, a pulse for a buzz. |
-| **CATHEDRAL** | Sing-song, SING, FREEZE, a slow attack, a full cloud with shimmer, a slow vibrato. |
-| **SINGER** | It sings: the ARP on NOTES and latched (go to the ARP page and play a few notes), SING full, GLIDE, VIBRATO, the TMS5220's softer buzz, a cloud. Record a sentence in the SEQ and press PLAY. |
-| **MIRROR** | Every word backwards, the later chirp, backwards grains in the delay. |
+| **CATHEDRAL** | Sing-song, SING, FREEZE, a slow attack, a cathedral of reverb, a slow vibrato. |
+| **SINGER** | It sings: the ARP on NOTES and latched (go to the ARP page and play a few notes), SING full, GLIDE, VIBRATO, the TMS5220's softer buzz, a little room. Record a sentence in the SEQ and press PLAY. |
+| **MIRROR** | Every word backwards, the later chirp, an echo. |
 
 ## MIDI
 
@@ -292,5 +262,5 @@ volume. Program change: the voice. With the ARP on NOTES, the keys of its page g
 
 The chip's output is clipped to its 10 bits, as on the real one, then goes through a DC blocker, a peak limiter and a
 soft ceiling at about −6 dB. The sound check (`tests/sound_check.py`) says every word, every voice, and everything bent
-at once (GLITCH, STUTTER, no BITS, the throat and the buzz full, both grain effects full, the delay an octave up): the peak stays under the
+at once (GLITCH, STUTTER, no BITS, the throat and the buzz full, the echo and the reverb full): the peak stays under the
 ceiling.

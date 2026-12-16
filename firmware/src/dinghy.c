@@ -7,7 +7,7 @@
  *         Hold HOME: 27 new words. ALGORITHM: the DECK they are drawn from. SELECT: the last key's word, by hand
  *   EDIT  THROAT (THROAT, MOUTH, VOICING, BITS); EDIT again: BEND (GLITCH, STUTTER, BACKWARDS, BUZZ)
  *   ENV   how a key says its word: ATTACK, RELEASE, MODE (ONE SHOT, GATE, FREEZE, LOOP), SING (the vowel fills the note)
- *   FX    GRAIN DELAY (TIME, PITCH, FEEDBACK, MIX); FX again: GRAIN CLOUD (SIZE, DENSITY, SHIMMER, MIX)
+ *   FX    SPACE, REVERB, ECHO TIME, ECHO
  *   LFO   TARGET (PITCH, SPEED, THROAT, GLITCH), RATE, DEPTH, SHAPE. LFO again: on / off
  *   ARP   ARP again: OFF, WORDS (the held words one after another), NOTES (on this page the keys are notes: the words
  *         are sung on them, one after another). PATTERN, RATE, RANGE, GATE (NOTES: GLIDE). Hold ARP: LATCH
@@ -18,7 +18,7 @@
  *   PLAY  the transport (the SEQ, the motion lanes)   REC  record words into the SEQ; with PLAY, knob moves
  *   PRESETS the voices.  SAVE the voice into a USER slot, and the words on the keys
  *
- * The files: verbatim.h (the chip, the voice, the ARP and SEQ, the grains, the limiter; the audio interrupt), this file
+ * The files: verbatim.h (the chip, the voice, the ARP and SEQ, the space, the limiter; the audio interrupt), this file
  * (the words on the keys, the voices, the motion lanes, the pages). platform.c and the kit_*.h are Dinghy's. */
 #include <stdint.h>
 #define APP_NAME "VERBATIM"
@@ -152,8 +152,7 @@ enum {
     PR_THROAT, PR_MOUTH, PR_VOICING, PR_BITS,
     PR_GLITCH, PR_STUTTER, PR_BACKWARDS, PR_BUZZ,
     PR_ATK, PR_REL, PR_MODE, PR_SING,
-    PR_GD_TIME, PR_GD_PITCH, PR_GD_FB, PR_GD_MIX,
-    PR_GC_SIZE, PR_GC_DENSITY, PR_GC_SHIMMER, PR_GC_MIX,
+    PR_SPACE, PR_REVERB, PR_ECHO_TIME, PR_ECHO,
     PR_LFO_TGT, PR_LFO_RATE, PR_LFO_DEPTH, PR_LFO_SHAPE, PR_LFO_ON,
     PR_ARP_PAT, PR_ARP_RATE, PR_ARP_OCT, PR_ARP_GATE, PR_ARP_ON, PR_ARP_LATCH,
     PR_GLIDE, PR_LEVEL,
@@ -176,8 +175,7 @@ static void pdef_init(void)
     pdef_set(PR_THROAT, 1, 0, 48, 1);           /* (24: 8 kHz) */
     pdef_set(PR_BUZZ, 1, 0, BUZZES - 1, 1);
     pdef_set(PR_MODE, 1, 0, MODES - 1, 1);
-    pdef_set(PR_GD_TIME, 1, 0, ECHO_TIMES - 1, 1);
-    pdef_set(PR_GD_PITCH, 1, 0, GRAIN_PITCHES - 1, 1);
+    pdef_set(PR_ECHO_TIME, 1, 0, ECHO_TIMES - 1, 1);
     pdef_set(PR_LFO_TGT, 1, 0, LFO_TARGETS - 1, 1);
     pdef_set(PR_LFO_SHAPE, 1, 0, LFO_SHAPES - 1, 1);
     pdef_set(PR_LFO_ON, 1, 0, 1, 1);
@@ -201,21 +199,20 @@ static const char *const factory_names[FACTORY] = {
 /* a factory voice: the defaults, then these settings changed (number, value; 0xFF ends it) */
 static const uint8_t factory_diff[FACTORY][40] = {
     {0xFF},
-    {PR_VOICING, 100, PR_MELODY, 0, PR_BUZZ, BZ_SAW, PR_PITCH, 22, PR_GD_MIX, 30, PR_GD_FB, 30, PR_GD_TIME, 1, 0xFF},
-    {PR_VOICING, 0, PR_SPEED, 40, PR_GC_SIZE, 70, PR_GC_MIX, 50, PR_GC_DENSITY, 80, PR_LEVEL, 90, 0xFF},
-    {PR_THROAT, 10, PR_PITCH, 13, PR_SPEED, 32, PR_SING, 60, PR_GD_PITCH, GP_DOWN, PR_GD_MIX, 34, PR_GD_FB, 30, PR_GD_TIME, 3,
-     PR_GC_SIZE, 80, PR_GC_MIX, 30, 0xFF},
+    {PR_VOICING, 100, PR_MELODY, 0, PR_BUZZ, BZ_SAW, PR_PITCH, 22, PR_ECHO, 20, PR_ECHO_TIME, 1, 0xFF},
+    {PR_VOICING, 0, PR_SPEED, 40, PR_SPACE, 70, PR_REVERB, 46, PR_LEVEL, 90, 0xFF},
+    {PR_THROAT, 10, PR_PITCH, 13, PR_SPEED, 32, PR_SING, 60, PR_SPACE, 80, PR_REVERB, 30, 0xFF},
     {PR_THROAT, 40, PR_PITCH, 36, PR_SPEED, 66, PR_MELODY, 70, 0xFF},
     {PR_GLITCH, 34, PR_STUTTER, 40, PR_BITS, 40, PR_BUZZ, BZ_PULSE, 0xFF},
-    {PR_MELODY, 100, PR_SING, 80, PR_MODE, MODE_FREEZE, PR_ATK, 30, PR_REL, 60, PR_GC_SIZE, 100, PR_GC_MIX, 64, PR_GC_DENSITY, 100, PR_GC_SHIMMER, 34,
+    {PR_MELODY, 100, PR_SING, 80, PR_MODE, MODE_FREEZE, PR_ATK, 30, PR_REL, 60, PR_SPACE, 96, PR_REVERB, 60,
      PR_LFO_ON, 1, PR_LFO_TGT, LT_PITCH, PR_LFO_RATE, 40, PR_LFO_DEPTH, 6, 0xFF},
-    {PR_BACKWARDS, 100, PR_GD_PITCH, GP_REVERSE, PR_GD_MIX, 50, PR_GD_FB, 40, PR_GD_TIME, 2, PR_GC_MIX, 24, PR_BUZZ, BZ_5220, 0xFF},
+    {PR_BACKWARDS, 100, PR_ECHO, 40, PR_ECHO_TIME, 2, PR_SPACE, 60, PR_REVERB, 24, PR_BUZZ, BZ_5220, 0xFF},
     {PR_BUZZ, BZ_5220, PR_SING, 100, PR_GLIDE, 50, PR_VIBRATO, 40, PR_ARP_ON, 2, PR_ARP_LATCH, 1, PR_ARP_RATE, 4, PR_ATK, 6,
-     PR_REL, 30, PR_GC_MIX, 40, PR_GC_SIZE, 60, PR_GC_SHIMMER, 20, 0xFF},
+     PR_REL, 30, PR_SPACE, 50, PR_REVERB, 18, 0xFF},
 };
 
 static struct { uint32_t magic; patch_t user[USERS]; } store;
-#define PRESET_MAGIC 0x33425256u                /* "VRB3" (singing: the voices' layout changed) */
+#define PRESET_MAGIC 0x34425256u                /* "VRB4" (the reverb and the echo back: the voices' layout changed) */
 #define PRESET_BLOB 0u
 static uint8_t preset, last_user = FACTORY;
 
@@ -242,8 +239,7 @@ static void defaults_into(patch_t *p)
     p->v[PR_THROAT] = 24; p->v[PR_MOUTH] = 8; p->v[PR_VOICING] = 50; p->v[PR_BITS] = 100;
     p->v[PR_BUZZ] = BZ_5100;
     p->v[PR_ATK] = 0; p->v[PR_REL] = 10; p->v[PR_MODE] = MODE_ONESHOT; p->v[PR_SING] = 0;
-    p->v[PR_GD_TIME] = 2; p->v[PR_GD_PITCH] = GP_UNISON; p->v[PR_GD_FB] = 30; p->v[PR_GD_MIX] = 0;
-    p->v[PR_GC_SIZE] = 40; p->v[PR_GC_DENSITY] = 50; p->v[PR_GC_SHIMMER] = 0; p->v[PR_GC_MIX] = 20;
+    p->v[PR_SPACE] = 40; p->v[PR_REVERB] = 14; p->v[PR_ECHO_TIME] = 2; p->v[PR_ECHO] = 0;
     p->v[PR_LFO_TGT] = LT_PITCH; p->v[PR_LFO_RATE] = 50; p->v[PR_LFO_DEPTH] = 10; p->v[PR_LFO_SHAPE] = LS_SINE;
     p->v[PR_ARP_PAT] = AP_UP; p->v[PR_ARP_RATE] = RATE_8TH; p->v[PR_ARP_OCT] = 1; p->v[PR_ARP_GATE] = 90;
 }
@@ -291,8 +287,8 @@ static const char *const motion_names[MOTION_SPEEDS] = {"OFF", "HALF", "AS RECOR
 static struct { uint8_t rate, gate, motion, pad; } seqset = {RATE_8TH, 90, MO_ONE, 0};   /* (RATE: arp_div's) */
 static uint32_t echo_samples(void)
 {
-    uint32_t s = 2646000u / bpm_now() * echo_quarters_q8[pat.v[PR_GD_TIME] % ECHO_TIMES] >> 8;
-    return s > GD_N - 9000u ? GD_N - 9000u : s;
+    uint32_t s = 2646000u / bpm_now() * echo_quarters_q8[pat.v[PR_ECHO_TIME] % ECHO_TIMES] >> 8;
+    return s > ECHO_N - 8u ? ECHO_N - 8u : s;
 }
 static uint32_t speed_pct(void)                 /* SPEED: 25 .. 400 % (two octaves either way of 100 %, 50 the middle) */
 {
@@ -338,14 +334,11 @@ static void sound_publish(void)
     lfo_depth_q15 = pat.v[PR_LFO_DEPTH] * 327;
     lfo_target = pat.v[PR_LFO_TGT];
     lfo_shape = pat.v[PR_LFO_SHAPE];
-    gd_len = echo_samples();
-    gd_pitch = pat.v[PR_GD_PITCH];
-    gd_fb_q15 = pat.v[PR_GD_FB] * 300;          /* (to 0.92: long, but it fades) */
-    gd_mix_q15 = pat.v[PR_GD_MIX] * 400;
-    gc_size = pat.v[PR_GC_SIZE];
-    gc_density = pat.v[PR_GC_DENSITY];
-    gc_shimmer_q16 = pat.v[PR_GC_SHIMMER] * 655u;
-    gc_mix_q15 = pat.v[PR_GC_MIX] * 450;
+    rev_size_q15 = pat.v[PR_SPACE] * 327;
+    rev_mix_q15 = pat.v[PR_REVERB] * 327;
+    echo_len = (int32_t)echo_samples();
+    echo_mix_q15 = pat.v[PR_ECHO] * 327;
+    echo_fb_q15 = 6000 + pat.v[PR_ECHO] * 180;
     arp_on = pat.v[PR_ARP_ON] != 0;
     arp_notes = pat.v[PR_ARP_ON] == 2u;
     arp_pattern = pat.v[PR_ARP_PAT];
@@ -739,9 +732,7 @@ static void fmt_param(char *b, uint8_t id)
     case PR_SING: if (!v) put_str(b, "OFF: SPOKEN"); else fmt(b, v, "% OF A NOTE"); return;
     case PR_VIBRATO: if (!v) put_str(b, "OFF"); else fmt(b, v, "%"); return;
     case PR_GLIDE: if (!v) put_str(b, "OFF"); else fmt_ms(b, time_ms[v * 60u / 100u]); return;
-    case PR_GD_TIME: put_str(b, echo_time_names[v % ECHO_TIMES]); return;
-    case PR_GD_PITCH: put_str(b, grain_pitch_names[v % GRAIN_PITCHES]); return;
-    case PR_GD_FB: case PR_GC_SHIMMER: if (!v) put_str(b, "OFF"); else fmt(b, v, "%"); return;
+    case PR_ECHO_TIME: put_str(b, echo_time_names[v % ECHO_TIMES]); return;
     case PR_LFO_TGT: put_str(b, lfo_target_names[v % LFO_TARGETS]); return;
     case PR_LFO_RATE: fmt_hz(b, lfo_mhz()); return;
     case PR_LFO_SHAPE: put_str(b, lfo_shape_names[v % LFO_SHAPES]); return;
@@ -755,8 +746,7 @@ static const char *param_label(uint8_t id)
 {
     static const char *const label[NPARAM] = {
         "PITCH", "SPEED", "MELODY", "VIBRATO", "THROAT", "MOUTH", "VOICING", "BITS", "GLITCH", "STUTTER", "BACKWARDS",
-        "BUZZ", "ATTACK", "RELEASE", "MODE", "SING", "TIME", "PITCH", "FEEDBACK", "MIX", "SIZE", "DENSITY", "SHIMMER",
-        "MIX", "TARGET", "RATE", "DEPTH",
+        "BUZZ", "ATTACK", "RELEASE", "MODE", "SING", "SPACE", "REVERB", "ECHO TIME", "ECHO", "TARGET", "RATE", "DEPTH",
         "SHAPE", "LFO", "PATTERN", "RATE", "RANGE", "GATE", "ARP", "LATCH", "GLIDE", "LEVEL"};
     return id < NPARAM ? label[id] : "";
 }
@@ -897,68 +887,30 @@ static void draw_env_pic(void)
     cv_blit(UI_LEFT, PIC_Y);
 }
 
-/* --- FX: GRAIN DELAY: the word, then its repeats a TIME apart, as grains (a window each), each as loud as FEEDBACK
- * leaves it and as high as PITCH takes it (BACKWARDS: the grain leans the other way; RANDOM: anywhere) */
-static void cv_grain(int32_t x, int32_t base, int32_t w, int32_t h, int8_t lean, uint16_t c)
-{
-    for (int32_t i = 0; i < w; i++) {
-        uint32_t ph = (2u * (uint32_t)i + 1u) * (0x7FFFFFFFu / (uint32_t)w);
-        int32_t a = (int32_t)hann[ph >> 24];
-        if (lean > 0) a = a * (i + 1) / w;      /* (backwards: rising to its end) */
-        int32_t y = a * h / 32767;
-        if (y) cv_rect(x + i, base - y, 1, y, c);
-    }
-}
-static uint8_t fx2;                             /* FX: the GRAIN CLOUD page */
+/* --- FX: the space (an arch, wider for a bigger SPACE, filled by REVERB) and the echo's repeats */
 static void draw_fx_pic(void)
 {
     cv_begin(UI_WIDTH, PIC_H, C_BG);
-    int32_t W = (int32_t)UI_WIDTH;
-    if (!fx2) {
-        int32_t base = PIC_H - 6, step = 16 + pat.v[PR_GD_TIME] * 7, x = 0, h = 30, lift = 0;
-        uint8_t pi = pat.v[PR_GD_PITCH];
-        static const int8_t lift_px[GRAIN_PITCHES] = {-4, -2, 0, 3, 6, 0, 0};
-        cv_rect(0, PIC_H - 5, W, 1, C_RULE);
-        cv_rect(x, base - h, 6, h, C_INK);      /* (the word) */
-        x += step;
-        int32_t mix = pat.v[PR_GD_MIX], fall = 11000 + pat.v[PR_GD_FB] * 210;   /* (how each repeat falls, Q15) */
-        h = 26;
-        for (uint32_t k = 0; k < 14u && x < W - 10 && h > 2; k++) {
-            int32_t l = pi == GP_RANDOM ? (int32_t)((k * 2654435761u + 12345u) >> 29) - 3 : lift_px[pi];
-            lift = clampi(lift + l, -8, 26);
-            uint16_t c = k & 1u ? C_BLACKKEY : C_GREEN;
-            if (!mix) c = C_GRAPH; else if (mix < 50) c = blend(C_GRAPH, c, 110 + mix * 3);
-            cv_grain(x - 6, base - 8 - lift, 18, h, pi == GP_REVERSE, c);
-            x += step;
-            if (!pat.v[PR_GD_FB]) break;        /* (no feedback: one repeat) */
-            h = h * fall >> 15;
-        }
-        cv_text(0, 0, &UI_SMALL, mix ? "THE WORD, THEN ITS GRAINS" : "MIX: OFF", C_OFF, C_BG);
-    } else {
-        /* GRAIN CLOUD: the last 0.7 s, now on the right; the grains sounding now, where in it they read (amber: an
-         * octave up), as big as their window; under them, how the cloud is set: SIZE wide, DENSITY many */
-        int32_t base = PIC_H - 6;
-        cv_rect(0, PIC_H - 5, W, 1, C_RULE);
-        uint32_t span = 2000u + pat.v[PR_GC_SIZE] * 290u, n = 3u + pat.v[PR_GC_DENSITY] / 6u;
-        int32_t gw = 4 + pat.v[PR_GC_SIZE] / 8;
-        for (uint32_t k = 0; k < n; k++) {
-            uint32_t r = (k + 7u) * 2654435761u;
-            int32_t x = W - 4 - (int32_t)((r >> 8) % (span * (uint32_t)W / 32768u + 1u)) - gw;
-            uint8_t up = ((r >> 3) & 127u) < pat.v[PR_GC_SHIMMER] * 128u / 100u;
-            cv_grain(x, base - (up ? 26 : (int32_t)(r >> 27) % 14), gw, 12, 0, up ? C_AMBER_DIM : C_GREEN_DIM);
-        }
-        uint32_t live = gc_live;
-        for (uint32_t k = 0; k < GC_G; k++) {
-            if (!(live >> k & 1u)) continue;
-            grain_t g = gc_g[k];
-            uint32_t back = (gc_w - (g.pos >> 16)) & (GC_N - 1u);
-            int32_t x = W - 6 - (int32_t)(back * (uint32_t)W / GC_N), w = win_at(g.ph);
-            uint8_t up = g.inc > 100000u;
-            cv_disc(x, base - 10 - (up ? 26 : 0), 1 + w * 4 / 32767, up ? C_AMBER : C_INK);
-        }
-        cv_text(0, 0, &UI_SMALL, pat.v[PR_GC_MIX] ? "0.7 S AGO" : "MIX: OFF", C_OFF, C_BG);
-        cv_text(W - text_w(&UI_SMALL, "NOW"), 0, &UI_SMALL, "NOW", C_OFF, C_BG);
+    int32_t base = PIC_H - 4, W = (int32_t)UI_WIDTH;
+    int32_t r = 14 + pat.v[PR_SPACE] * 28 / 100, cx = 50;
+    uint16_t c = blend(C_GRAPH, C_GREEN, 60 + pat.v[PR_REVERB] * 196 / 100);
+    for (int32_t dx = -r; dx <= r; dx++) {
+        int32_t hgt = (int32_t)isqrt32((uint32_t)(r * r - dx * dx));
+        cv_rect(cx + dx, base - hgt, 1, 2, c);
     }
+    cv_rect(0, base, W, 1, C_RULE);
+    int32_t step = 10 + pat.v[PR_ECHO_TIME] * 5, x = 108, h = 26;
+    cv_rect(x, base - h, 5, h, C_INK);
+    x += step;
+    h = 4 + 22 * pat.v[PR_ECHO] / 100;
+    int32_t fb = 6000 + pat.v[PR_ECHO] * 180;
+    for (uint32_t k = 0; k < 12u && x < W - 5 && h > 1 && pat.v[PR_ECHO]; k++) {
+        cv_rect(x, base - h, 5, h, C_GREEN);
+        x += step;
+        h = h * fb >> 15;
+    }
+    cv_text(0, 0, &UI_SMALL, "SPACE", C_OFF, C_BG);
+    cv_text(108, 0, &UI_SMALL, "ECHO", C_OFF, C_BG);
     cv_blit(UI_LEFT, PIC_Y);
 }
 
@@ -1166,7 +1118,7 @@ static int8_t knob_param(uint8_t page, uint32_t k)   /* the setting a knob turns
 {
     switch (page) {
     case P_HOME: return (int8_t)(PR_PITCH + k);
-    case P_FX: return (int8_t)((fx2 ? PR_GC_SIZE : PR_GD_TIME) + k);
+    case P_FX: return (int8_t)(PR_SPACE + k);
     case P_EDIT: return (int8_t)((edit2 ? PR_GLITCH : PR_THROAT) + k);
     case P_ENV: return (int8_t)(PR_ATK + k);
     case P_LFO: return (int8_t)(PR_LFO_TGT + k);
@@ -1228,7 +1180,7 @@ static const char *page_title(uint8_t page)
 {
     switch (page) {
     case P_HOME: return "VERBATIM";
-    case P_FX: return fx2 ? "GRAIN CLOUD" : "GRAIN DELAY";
+    case P_FX: return "SPACE";
     case P_EDIT: return edit2 ? "EDIT  BEND" : "EDIT  THROAT";
     case P_ENV: return "ENV  A WORD";
     case P_LFO: return pat.v[PR_LFO_ON] ? "LFO  ON" : "LFO  OFF";
@@ -1245,7 +1197,6 @@ static uint16_t title_colour(uint8_t page)
     switch (page) {
     case P_HOME: return C_GREEN;
     case P_EDIT: return edit2 ? C_AMBER : C_GREEN;
-    case P_FX: return fx2 ? C_AMBER : C_GREEN;
     case P_ARP: return pat.v[PR_ARP_ON] == 2u ? C_AMBER : C_INK;
     case P_SEQ: return rec_on ? C_RED : C_INK;
     default: return C_INK;
@@ -1256,7 +1207,7 @@ static void draw_footer(uint8_t page)
 {
     switch (page) {
     case P_HOME: ui_footer("HOLD HOME: NEW WORDS", C_OFF); break;
-    case P_FX: ui_footer(fx2 ? "FX: THE DELAY" : "FX: THE CLOUD", C_OFF); break;
+    case P_FX: ui_footer("FROM A ROOM TO A CATHEDRAL", C_OFF); break;
     case P_EDIT: ui_footer(edit2 ? "EDIT: THE THROAT" : "EDIT: THE BENDS", C_OFF); break;
     case P_ENV: ui_footer("HOW A KEY SAYS ITS WORD", C_OFF); break;
     case P_LFO: ui_footer("LFO: ON / OFF", C_OFF); break;
@@ -1274,7 +1225,7 @@ static void draw_footer(uint8_t page)
 static uint32_t page_state(uint8_t page)
 {
     uint32_t h = 2166136261u;
-    MIX(edit2); MIX(fx2); MIX(glo2); MIX(set.octave); MIX(set.key); MIX(set.scale); MIX(set.deck);
+    MIX(edit2); MIX(glo2); MIX(set.octave); MIX(set.key); MIX(set.scale); MIX(set.deck);
     for (uint32_t i = 0; i < NPARAM; i++) MIX(pat.v[i]);
     switch (page) {
     case P_HOME:
@@ -1286,7 +1237,6 @@ static uint32_t page_state(uint8_t page)
         MIX(word_pub); MIX(last_word); MIX(frame_pub); MIX(voiced_pub); MIX(energy_pub >> 2); MIX(chip_hz_pub / 100u);
         for (uint32_t i = 0; i < 10u; i++) MIX(k_pub[i] >> 4);
         break;
-    case P_FX: if (fx2) { MIX(gc_live); MIX(gc_w >> 11); } break;
     case P_LFO: MIX(lfo_ph_pub >> 25); break;
     case P_ARP: MIX(held_seq); MIX(arp_step_pub); MIX(sung_pub >> 4); for (uint32_t i = 0; i < held_n; i++) MIX(set.keymap[held_key[i] % NKEYS]); break;
     case P_SEQ:
@@ -1302,7 +1252,7 @@ static uint32_t page_state(uint8_t page)
 static uint32_t row_state(uint8_t page)
 {
     uint32_t h = 2166136261u;
-    MIX(edit2); MIX(fx2); MIX(glo2); MIX(set.key); MIX(set.scale);
+    MIX(edit2); MIX(glo2); MIX(set.key); MIX(set.scale);
     for (uint32_t i = 0; i < NPARAM; i++) MIX(pat.v[i]);
     if (page == P_SEQ) { MIX(seqset.rate); MIX(seqset.gate); MIX(seq.n); MIX(seqset.motion); MIX(lanes_used()); }
     if (page == P_GLO) { MIX(set.swing); MIX(set.tempo); MIX(set.ch); MIX(set.sync_int); MIX(bpm_now()); MIX(clk_ext()); }
@@ -1314,7 +1264,7 @@ static void draw_page(uint8_t page, uint8_t whole)
 {
     switch (page) {
     case P_HOME: draw_home(); break;
-    case P_FX: draw_fx_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)knob_param(P_FX, k), fx2 ? C_AMBER : C_GREEN); break;
+    case P_FX: draw_fx_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)(PR_SPACE + k), C_GREEN); break;
     case P_EDIT: if (edit2) draw_bend_pic(); else draw_throat_pic(); if (whole) draw_edit_rows(); break;
     case P_ENV: draw_env_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)(PR_ATK + k), C_GREEN); break;
     case P_LFO: draw_lfo_pic(); if (whole) for (uint32_t k = 0; k < 4u; k++) param_row(k, (uint8_t)(PR_LFO_TGT + k), C_INK); break;
@@ -1426,7 +1376,6 @@ static void app_main(void)
             }
             if ((rel & bit) && !(long_done & bit)) {
                 if (i == BTN_EDIT && (was_on_page & bit)) edit2 = !edit2;
-                if (i == BTN_FX && (was_on_page & bit)) fx2 = !fx2;
                 if (i == BTN_LFO && (was_on_page & bit)) { pat.v[PR_LFO_ON] = !pat.v[PR_LFO_ON]; say(pat.v[PR_LFO_ON] ? "LFO ON" : "LFO OFF"); }
                 if (i == BTN_ARP && (was_on_page & bit)) {   /* OFF -> WORDS -> NOTES -> OFF */
                     all_off();
@@ -1536,7 +1485,7 @@ static void app_main(void)
         static uint32_t beat_seen, beat_t;
         if (clk_ui_beat != beat_seen) { beat_seen = clk_ui_beat; beat_t = now; }
         fm1_led_key(BTN_FX, page == P_FX);
-        fm1_led_key_glow(BTN_FX, pat.v[PR_GD_MIX] || pat.v[PR_GC_MIX]);
+        fm1_led_key_glow(BTN_FX, pat.v[PR_REVERB] || pat.v[PR_ECHO]);
         fm1_led_key(BTN_SEL, again_n != 0);
         fm1_led_key_glow(BTN_SEL, said_n != 0);
         fm1_led_key(BTN_OCT_UP, set.octave > 0);
@@ -1591,7 +1540,7 @@ static void app_main(void)
             drawn_rows = rs;
         }
         uint32_t fs = (uint32_t)(uintptr_t)message ^ message_at * 31u ^ (uint32_t)page << 3 ^ (uint32_t)pat.v[PR_ARP_ON] << 9 ^
-                      (uint32_t)rec_on << 10 ^ (uint32_t)edit2 << 11 ^ (uint32_t)glo2 << 13 ^ (uint32_t)fx2 << 12 ^ (uint32_t)clk_run << 16 ^ (uint32_t)(seq.n != 0) << 17 ^
+                      (uint32_t)rec_on << 10 ^ (uint32_t)edit2 << 11 ^ (uint32_t)glo2 << 13 ^ (uint32_t)clk_run << 16 ^ (uint32_t)(seq.n != 0) << 17 ^
                       lanes_used() << 18 ^ (uint32_t)pat.v[PR_ARP_LATCH] << 21;
         if (fs != drawn_footer) {
             if (message) ui_footer(message, C_INK); else draw_footer(page);

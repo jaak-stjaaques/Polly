@@ -11,7 +11,6 @@
   lp_k        a one-pole low-pass's coefficient for a cutoff in quarter semitones from MIDI note 0 (Q16)
   tms_*       the TMS5100's own tables (tools/tms5100.py, from MAME, BSD-3-Clause): energy, pitch (a period in samples
               at 8 kHz), the ten reflection coefficients (x 512), the chirp (the buzz), and the later chips' chirp
-  hann        a grain's window, sin^2 over half a turn, 256 steps and the end again (Q15)
   tms_semi    each pitch of the chip as semitones from 110 Hz (Q8): VERBATIM plays a word's tune at any pitch
 """
 import math
@@ -53,7 +52,6 @@ def hz(p):
 
 table("uint32_t", "lp_k", [round(65536 * (1 - math.exp(-2 * math.pi * min(hz(i / 4), 18000) / FS))) for i in range(4 * 136 + 1)], 8)
 table("uint32_t", "hz_q8", [round(256 * hz(n)) for n in range(129)], 8)
-table("int16_t", "hann", [round(32767 * math.sin(math.pi * i / 256) ** 2) for i in range(257)], 16)
 table("uint8_t", "tms_energy", T.ENERGY, 16)
 table("uint8_t", "tms_pitch", T.PITCH, 16)
 table("int16_t", "tms_semi", [0] + [round(256 * 12 * math.log2(8000 / p / 110)) for p in T.PITCH[1:]], 16)

@@ -40,9 +40,7 @@ sentences sing**: set the ARP to NOTES and every word is sung on its notes, in t
   pitch moves and the mouth does not, so a word sung high keeps its vowels. The SINGER voice has it all set.
 - **Random sentences**: the SEQ (32 steps) and the ARP say the words the keys have *now*, so HOLD HOME turns the same
   SEQ into a new sentence. Their RATE goes from 1 BAR to 1/32, dotted and triplets too.
-- **Granular effects**: a GRAIN DELAY (its repeats re-pitched an octave down to an octave up, backwards or at
-  random, climbing with FEEDBACK) and a GRAIN CLOUD (a reverb of scattered grains, with SHIMMER).
-- An LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), 4 lanes of recorded knob
+- A reverb and a tempo echo, an LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), 4 lanes of recorded knob
   moves, 9 voices and 8 USER slots. Every button does what it says; one page each.
 - **Dinghy inside**: MIDI clock sync, MIDI in and out, USB audio, FM‑1 Mirror, the backup page.
 
