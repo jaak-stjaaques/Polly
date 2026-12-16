@@ -12,6 +12,7 @@ chip on its own (tests/say_words.c).
   AGAIN     three words, then SEL: the same three again, as long as the first time; hold SEL: the other way round
   MODES     a short tap: ONE SHOT says the whole word, GATE stops it; held 2 s: FREEZE and LOOP keep going, then stop
   RATE      the ARP at 1 BAR (100 BPM): a word every 2.4 s; the SEQ at 1 BAR: a step every 2.4 s
+  SWING     GLO SWING full, the ARP at 1/4 (60 BPM): its words 1.33 s and 0.67 s apart, in turn
   SENTENCES a SEQ of three keys, then hold HOME: the same SEQ says other words (the keys' new ones)
   GRAINS    GRAIN DELAY at 1/4 (100 BPM), an octave up: a repeat 0.6 s after the word, its buzz an octave higher;
             GRAIN CLOUD full: a tail after the word, that dies away (no running away)
@@ -201,6 +202,16 @@ def rate():
     check(len(gaps) >= 2 and all(abs(g - 2.4) < 0.08 for g in gaps), f"SEQ 1 BAR: steps {gaps} s apart (want 2.4)")
 
 
+def swing():
+    print("SWING")
+    a = run("swing", DRY + ["250 btn 7", f"255 enc {K3} -40", f"260 enc {K4} 20", "300 btn 10", "320 btn 10", f"340 enc {K2} -3", "400 keys 0x1",
+                            "8000 keys 0"], 8000)
+    on = onsets(a, 0.3, 7.9)
+    gaps = [round(y - x, 2) for x, y in zip(on, on[1:])]
+    want = [1.33 if k % 2 == 0 else 0.67 for k in range(len(gaps))]
+    check(len(gaps) >= 4 and all(abs(g - w) < 0.06 for g, w in zip(gaps, want)), f"SWING full, ARP 1/4: words {gaps} s apart")
+
+
 def sentences():
     print("SENTENCES")
     rec = ["300 btn 11", f"320 enc {K1} -2", "400 btn 13", "500 keys 0x1", "600 keys 0", "700 keys 0x2", "800 keys 0",
@@ -310,7 +321,7 @@ def worst():
 
 if __name__ == "__main__":
     build()
-    for f in (words, boot, keys, new_words, again, modes, rate, sentences, grains, sing, speed, pitch, sounds, worst):
+    for f in (words, boot, keys, new_words, again, modes, rate, swing, sentences, grains, sing, speed, pitch, sounds, worst):
         f()
     print("SOUND CHECK PASSED" if not fails else f"SOUND CHECK: {len(fails)} FAILED")
     sys.exit(1 if fails else 0)

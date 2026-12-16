@@ -407,6 +407,7 @@ static struct { uint8_t key[SEQ_MAX]; uint8_t n; } seq;   /* (the main loop writ
 static volatile uint32_t seq_rate = RATE_8TH, seq_gate_q8 = 160;
 static volatile int32_t seq_xp;                 /* GLO: the keys transpose the SEQ (Q8) */
 static volatile int32_t seq_step_pub = -1;
+static volatile uint32_t swing_pct;             /* GLO: SWING, 0 .. 100: every second step of the SEQ and the ARP comes up to a third of a step late */
 static uint8_t seq_note_on;
 static uint32_t seq_sounding, seq_gate_left, seq_last_step = ~0u;
 
@@ -430,21 +431,37 @@ static void seq_arp_block(uint32_t n)
     sing_on = notes && arp_notes;
     if (!notes && had_notes && arp_note_on) { voice_off(arp_sounding); arp_note_on = 0; arp_step_pub = -1; }
     had_notes = notes;
-    if (notes && tick) { arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; if (arp_note_on) vc.len = arp_gate_left; }
+    static uint32_t arp_wait;                   /* SWING: an off-beat step waiting its turn (frames; 0: none) */
+    uint32_t swing_frames = step_frames * swing_pct / 300u;
+    if (notes && tick) {
+        if (swing_frames && (arp_pos & 1u)) arp_wait = swing_frames;
+        else { arp_fire(); arp_gate_left = step_frames * arp_gate_q8 >> 8; if (arp_note_on) vc.len = arp_gate_left; }
+    } else if (arp_wait) {
+        if (arp_wait > n) arp_wait -= n;
+        else { arp_wait = 0; if (notes) { arp_fire(); arp_gate_left = (step_frames - swing_frames) * arp_gate_q8 >> 8; if (arp_note_on) vc.len = arp_gate_left; } }
+    }
     if (arp_note_on) { if (arp_gate_left > n) arp_gate_left -= n; else { voice_off(arp_sounding); arp_note_on = 0; } }
 
-    /* the SEQ */
+    /* the SEQ (SWING: an odd step waits up to a third of a step, and is that much shorter) */
+    static uint32_t seq_wait, seq_wait_s;
     if (clk_run && seq.n) {
         uint32_t per = arp_div[seq_rate % ARP_RATES], abs = clk_tick / per, s = abs % seq.n;
+        uint32_t step_len = 110250u * per / bpm, sw = (abs & 1u) ? step_len * swing_pct / 300u : 0u;
+        uint8_t play = 0;
         if (abs != seq_last_step) {
             seq_last_step = abs;
             if (seq_note_on) { voice_off(seq_sounding); seq_note_on = 0; }
+            if (sw) { seq_wait = sw; seq_wait_s = s; } else play = 1;
+        } else if (seq_wait) {
+            if (seq_wait > n) seq_wait -= n; else { seq_wait = 0; s = seq_wait_s; play = 1; }
+        }
+        if (play) {
             seq_step_pub = (int32_t)s;
             if (seq.key[s] && seq.key[s] <= KEYS_N) {
                 seq_sounding = key_word[seq.key[s] - 1u];
                 voice_on(seq_sounding, seq_xp);
                 seq_note_on = 1;
-                seq_gate_left = 110250u * per / bpm * seq_gate_q8 >> 8;
+                seq_gate_left = (step_len - sw) * seq_gate_q8 >> 8;
                 vc.len = seq_gate_left;             /* (SING fills the step) */
             }
         }
@@ -453,6 +470,7 @@ static void seq_arp_block(uint32_t n)
         if (seq_note_on) { voice_off(seq_sounding); seq_note_on = 0; }
         seq_step_pub = -1;
         seq_last_step = ~0u;
+        seq_wait = 0;
     }
 }
 

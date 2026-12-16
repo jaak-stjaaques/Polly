@@ -64,7 +64,7 @@ VERBATIM's words were said by a speech program, cut into 25 ms frames and coded 
 | **LFO** | The LFO. LFO again: on / off. |
 | **ARP** | The arpeggiator. ARP again: **OFF**, **WORDS**, **NOTES** (it sings). **Hold ARP: LATCH** (it keeps going when you let go). |
 | **SEQ** | The sequencer and the motion lanes. Hold SEQ: clear the words. |
-| **GLO** | KEY, SCALE, TEMPO, LEVEL; here the keys set the KEY. GLO again: MIDI. |
+| **GLO** | KEY, SCALE, TEMPO, SWING; here the keys set the KEY. GLO again: MIDI. |
 | **SEL** | **SAY IT AGAIN**: the last words you played (a pause of 3 seconds starts a new sentence). **Hold SEL**: the same words, the last one first. While recording words with the transport stopped: a rest. |
 | **OCT− / OCT+** | The voice an octave down or up (−2 .. +2): a giant, a chipmunk. |
 | **PLAY** | Starts and stops the SEQ and the motion lanes (a MIDI clock's transport follows). |
@@ -251,7 +251,7 @@ The SEQ and the motion are not saved.
 
 ## GLO
 
-<p align="center"><img src="screenshots/glo.png" width="320" alt="GLO: D MAJOR, the keyboard with the scale's notes in green and D in amber; KEY D, SCALE MAJOR, TEMPO 100 BPM, LEVEL 80%"></p>
+<p align="center"><img src="screenshots/glo.png" width="320" alt="GLO: D MAJOR, the keyboard with the scale's notes in green and D in amber; KEY D, SCALE MAJOR, TEMPO 100 BPM, SWING STRAIGHT"></p>
 
 The **KEY** and the **SCALE** the ARP's NOTES are sung in, with the same scales as BUOY and ORRERY (major, minor, the
 pentatonics, the modes, and many from around the world). The keyboard shows the scale's notes (green) and the key
@@ -263,7 +263,7 @@ voice of the SEQ and the ARP (C: as spoken; up to 5 semitones up or 6 down).
 | 1 **KEY** | C .. B |
 | 2 **SCALE** | The scale's name |
 | 3 **TEMPO** | 40 .. 240 BPM (a MIDI clock leads when there is one) |
-| 4 **LEVEL** | How loud VERBATIM is |
+| 4 **SWING** | **STRAIGHT** to 100 %: every second step of the SEQ and the ARP comes late, up to a third of a step, and is that much shorter: a shuffle, for words spoken and sung |
 
 **GLO again: MIDI.** **MIDI CH** (OMNI or 1–16) and **SYNC** (AUTO: a MIDI clock leads when there is one; INTERNAL).
 

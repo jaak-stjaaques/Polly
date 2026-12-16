@@ -12,7 +12,7 @@
  *   ARP   ARP again: OFF, WORDS (the held words one after another), NOTES (on this page the keys are notes: the words
  *         are sung on them, one after another). PATTERN, RATE, RANGE, GATE (NOTES: GLIDE). Hold ARP: LATCH
  *   SEQ   32 steps of words (a sentence), and MOTION (4 lanes of recorded knob moves). RATE, GATE, LENGTH, MOTION
- *   GLO   KEY (the keys set it here), SCALE (the notes the ARP sings on), TEMPO, LEVEL; GLO again: MIDI CH, SYNC
+ *   GLO   KEY (the keys set it here), SCALE (the notes the ARP sings on), TEMPO, SWING; GLO again: MIDI CH, SYNC
  *   SEL   SAY IT AGAIN: the last words you played, again. Hold SEL: the same words, the other way round
  *   OCT   the voice an octave down or up (-2 .. +2)
  *   PLAY  the transport (the SEQ, the motion lanes)   REC  record words into the SEQ; with PLAY, knob moves
@@ -70,7 +70,7 @@ static struct {
     int8_t octave;                              /* OCT- / OCT+ */
     uint8_t key, scale;                         /* GLO: the key (0 = C) and the scale the ARP's NOTES are sung in */
     uint16_t keymap[NKEYS];                     /* the word on each key */
-    uint16_t pad2;
+    uint8_t swing, pad2;                        /* GLO: SWING (0 .. 100) */
 } set;
 
 static char *put_num(char *p, int32_t v, int sign)
@@ -356,6 +356,7 @@ static void sound_publish(void)
     for (uint32_t k = 0; k < NKEYS; k++) key_word[k] = set.keymap[k];
     seq_gate_q8 = seqset.gate * 256u / 100u;
     seq_xp = key_offset() * 256;
+    swing_pct = set.swing;
     fx_bpm = bpm;
 }
 
@@ -1141,7 +1142,8 @@ static void draw_glo_rows(void)
     ui_row(1, len > 12u ? "" : "SCALE", sn, C_INK);
     fmt(v, (int32_t)bpm_now(), clk_ext() ? " MIDI" : " BPM");
     ui_row(2, "TEMPO", v, C_INK);
-    param_row(3, PR_LEVEL, C_INK);
+    if (set.swing) fmt(v, set.swing, "%");
+    ui_row(3, "SWING", set.swing ? v : "STRAIGHT", set.swing ? C_AMBER : C_INK);
 }
 
 /* ------------------------------------------------------------------------------------- knobs and keys */
@@ -1169,7 +1171,6 @@ static int8_t knob_param(uint8_t page, uint32_t k)   /* the setting a knob turns
     case P_ENV: return (int8_t)(PR_ATK + k);
     case P_LFO: return (int8_t)(PR_LFO_TGT + k);
     case P_ARP: return (int8_t)(k == 3u && pat.v[PR_ARP_ON] == 2u ? PR_GLIDE : PR_ARP_PAT + k);
-    case P_GLO: return !glo2 && k == 3u ? (int8_t)PR_LEVEL : -1;
     default: return -1;
     }
 }
@@ -1202,6 +1203,7 @@ static void edit_page(uint8_t page, const int32_t s[4])
             if (k == 0) set.key = (uint8_t)((set.key + 120 + s[k]) % 12);
             if (k == 1) set.scale = (uint8_t)(((int32_t)set.scale + (int32_t)SCALE_COUNT * 4 + s[k]) % (int32_t)SCALE_COUNT);
             if (k == 2) { set.tempo = (uint8_t)step_clamp(set.tempo, s[k], 40, 240); clk_tempo = set.tempo; }
+            if (k == 3) set.swing = (uint8_t)step_clamp(set.swing, s[k] * 5, 0, 100);
             if (k <= 1) { scale_apply(); held_publish(); }
         }
     }
@@ -1303,7 +1305,7 @@ static uint32_t row_state(uint8_t page)
     MIX(edit2); MIX(fx2); MIX(glo2); MIX(set.key); MIX(set.scale);
     for (uint32_t i = 0; i < NPARAM; i++) MIX(pat.v[i]);
     if (page == P_SEQ) { MIX(seqset.rate); MIX(seqset.gate); MIX(seq.n); MIX(seqset.motion); MIX(lanes_used()); }
-    if (page == P_GLO) { MIX(set.tempo); MIX(set.ch); MIX(set.sync_int); MIX(bpm_now()); MIX(clk_ext()); }
+    if (page == P_GLO) { MIX(set.swing); MIX(set.tempo); MIX(set.ch); MIX(set.sync_int); MIX(bpm_now()); MIX(clk_ext()); }
     return h;
 }
 #undef MIX
@@ -1327,7 +1329,7 @@ static void app_idle(void) { if (idle_ok) midi_poll(1); }
 
 static void settings_fresh(void)
 {
-    set.ver = SET_VER; set.ch = 0; set.sync_int = 0; set.tempo = 100; set.deck = D_SENTENCE; set.octave = 0; set.key = 0;
+    set.ver = SET_VER; set.ch = 0; set.sync_int = 0; set.tempo = 100; set.deck = D_SENTENCE; set.octave = 0; set.key = 0; set.swing = 0;
     set.scale = SCALE_DEFAULT;
     deal(1);
 }
@@ -1358,6 +1360,7 @@ static void app_main(void)
     if (set.deck >= NDECKS) set.deck = D_SENTENCE;
     if (set.octave < -2 || set.octave > 2) set.octave = 0;
     if (set.key > 11u) set.key = 0;
+    if (set.swing > 100u) set.swing = 0;
     if (set.scale >= SCALE_COUNT) set.scale = SCALE_DEFAULT;
     scale_apply();
     for (uint32_t k = 0; k < NKEYS; k++) if (set.keymap[k] >= NWORDS) { deal(1); break; }
