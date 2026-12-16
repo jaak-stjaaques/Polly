@@ -14,12 +14,12 @@
 
 VERBATIM is a **talking chip with a word on every key**, on the **M‑VAVE FM‑1**. Inside is a **TMS5100**, the speech
 chip of the 1978 Speak & Spell, rebuilt from MAME's emulation: a buzz or a hiss goes through a 10‑stage lattice filter,
-the throat, and every 25 ms a frame of about 50 bits tells it how to shape the next sound. VERBATIM knows **593 words**
+the throat, and every 25 ms a frame of about 50 bits tells it how to shape the next sound. VERBATIM knows **585 words**
 coded that way, and the 27 keys say 27 of them. **Hold HOME** and 27 new ones are drawn at random. Play them in any
 order, record them into the SEQ as sentences, then bend the chip until the words turn into gibberish. Or **make the
 sentences sing**: set the ARP to NOTES and every word is sung on its notes, in the key and scale you choose.
 
-- **593 words in memory**: nouns, verbs, colours, creatures, the sea and the sky, food, robot talk, numbers, the
+- **585 words in memory**: nouns, verbs, colours, creatures, the sea and the sky, food, robot talk, numbers, the
   alphabet. Each is TMS5100 data, about 1,700 bits a second, the way the Speak & Spell kept its words.
 - **Hold HOME: new words.** The **DECK** (ALGORITHM) says where they come from. **SENTENCE**: each column of nine keys
   is a sentence in waiting (*THE / GREEN / PARROT / EATS / A / TINY / MOON / SLOWLY / BECAUSE*), so a random draw still

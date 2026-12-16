@@ -11,7 +11,7 @@ buzz or hiss, and the ten numbers of the mouth's shape. A word is 10 to 35 frame
 
 VERBATIM is that chip in the FM-1, with **a word on every key**.
 
-- **593 words** are in memory, coded as TMS5100 frames. The 27 keys say 27 of them; the HOME page shows which.
+- **585 words** are in memory, coded as TMS5100 frames. The 27 keys say 27 of them; the HOME page shows which.
 - **Hold HOME**: 27 new words, drawn at random from the **DECK** you choose with **ALGORITHM**.
 - **SEL** says the words you just played **again**. Hold SEL: the other way round.
 - Then **bend the chip**: move its throat, take bits away, flip them as it reads, make it stutter or read backwards.
@@ -22,7 +22,7 @@ VERBATIM is that chip in the FM-1, with **a word on every key**.
   sliding from note to note (GLIDE), with a vibrato that comes in once a note is held (VIBRATO).
 
 ```
- a key ─► its WORD (593 in memory, 27 on the keys: HOLD HOME, DECK)
+ a key ─► its WORD (585 in memory, 27 on the keys: HOLD HOME, DECK)
             │  frame by frame, 40 a second (SPEED, SING, STUTTER, BACKWARDS, GLITCH)
             ▼
    ENERGY, PITCH (+ PITCH, MELODY, OCT; or the ARP's NOTES, GLIDE, VIBRATO), BUZZ or HISS (VOICING, BUZZ), K1..K10 (MOUTH, BITS)
@@ -99,11 +99,11 @@ HOME shows the words, so a knob's value shows on the hint line at the bottom as 
 
 | | |
 | --- | --- |
-| **ALL** | Any of the 593 words. |
+| **ALL** | Any of the 585 words. |
 | **SENTENCE** | Each column of nine keys is a sentence: **THE** / **GREEN** / **PARROT** / **EATS** / **A** / **TINY** / **MOON** / **SLOWLY** / **BECAUSE**. Each key is drawn from the kind of word its place asks for, so play a column top to bottom and it reads; the last word (AND, BUT, BECAUSE...) leads into the next column. |
 | **SPELL** | The alphabet, A to Z, and SPELL. HOLD HOME mixes the letters up. |
 | **NUMBERS** | 27 of the 40 numbers (ZERO to BILLION, PLUS, MINUS, TIMES, EQUALS...), counting up across the keys. |
-| **ROBOT** | Robot talk and exclamations: BEEP, ERROR, WARNING, GAME OVER, HELLO, OOPS, HOORAY... |
+| **ROBOT** | Robot talk and exclamations: BEEP, ERROR, WARNING, FINISHED, HELLO, OOPS, HOORAY... |
 | **CREATURES** | People and animals. |
 | **SEA AND SKY** | The sea, the weather, the sky and space. |
 | **KITCHEN** | Food and things. |
