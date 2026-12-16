@@ -43,7 +43,7 @@ int main(int argc, char **argv)
     FILE *f = fopen(argc > 1 ? argv[1] : "say.wav", "wb");
     int report = argc > 2 && !strcmp(argv[2], "report");
     wav_header(f, 0);
-    rev_mix_q15 = 0; echo_mix_q15 = 0; echo_fb_q15 = 0;
+    gd_mix_q15 = 0; gc_mix_q15 = 0;
     uint32_t nw = argc > 2 && !report ? (uint32_t)(argc - 2) : NWORDS, worst = 0, worst_w = 0;
     for (uint32_t i = 0; i < nw; i++) {
         uint32_t w = argc > 2 && !report ? (uint32_t)atoi(argv[2 + i]) : i, t = 0;

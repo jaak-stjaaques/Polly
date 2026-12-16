@@ -36,7 +36,9 @@ play notes.
 - **ENV**: ATTACK, RELEASE, MODE (ONE SHOT, GATE, **FREEZE**: hold the key and the vowel holds, LOOP), DRAWL.
 - **Random sentences**: the SEQ (32 steps) and the ARP say the words the keys have *now*, so HOLD HOME turns the same
   SEQ into a new sentence. Their RATE goes from 1 BAR to 1/32, dotted and triplets too.
-- A reverb and a tempo echo, an LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), 4 lanes of recorded knob
+- **Granular effects**: a GRAIN DELAY (its repeats re-pitched an octave down to an octave up, backwards or at
+  random, climbing with FEEDBACK) and a GRAIN CLOUD (a reverb of scattered grains, with SHIMMER).
+- An LFO (PITCH, SPEED, THROAT, GLITCH), the ARP (LATCH: hold ARP), 4 lanes of recorded knob
   moves, 8 voices and 8 USER slots. Every button does what it says; one page each.
 - **Dinghy inside**: MIDI clock sync, MIDI in and out, USB audio, FM‑1 Mirror, the backup page.
 

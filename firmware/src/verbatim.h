@@ -14,7 +14,13 @@
  *                  BITS (fewer bits a frame), and the bends: GLITCH (bits flipped as a frame is read), STUTTER (frames
  *                  read again), BACKWARDS (a word read from its end), BUZZ (what the chip buzzes with).
  *   ENV            ATTACK, RELEASE, MODE (ONE SHOT, GATE, FREEZE: hold the key and the vowel holds, LOOP), DRAWL.
- *   THE SPACE      a reverb and a tempo echo, in parallel after the voice.
+ *   THE GRAINS     in parallel after the voice, two granular effects, each reading short slices (grains) of what
+ *                  was said back out of its own memory, a soft window on each:
+ *                    GRAIN DELAY  two grains at a time, a TIME (at the tempo) behind: the repeats, re-pitched (an
+ *                                 octave down .. up, backwards, or at random), fed back into the memory: with FEEDBACK
+ *                                 and an octave up, each repeat climbs another octave.
+ *                    GRAIN CLOUD  up to eight grains at a time from anywhere in the last 0.7 s, scattered across
+ *                                 the stereo field, some an octave up (SHIMMER), fed back: a reverb made of grains.
  *   THE LIMITER    last: a DC blocker, a smooth peak limiter, clean up to a soft shoulder under the ceiling.
  *
  * Integers only (no FPU): pitches in 1/256 semitone (Q8), levels Q15 (32768 = 1.0). The control rate is a block of
@@ -24,7 +30,6 @@
 
 #define SUB 16u
 #define Q15 32767
-#define ECHO_N 65536u                           /* 1.49 s */
 #define QUARTER_TURN 0x40000000u
 
 #ifdef DINGHY_HOST
@@ -81,8 +86,14 @@ static volatile int32_t atk_step = 32767, rel_fall = 0;   /* ATTACK (the rise a 
 static volatile uint32_t mode = MODE_ONESHOT;
 static volatile uint32_t lfo_inc, lfo_on_now;
 static volatile int32_t lfo_depth_q15, lfo_target, lfo_shape;
-static volatile int32_t rev_size_q15 = 16000, rev_mix_q15 = 9000;
-static volatile int32_t echo_len = 22050, echo_fb_q15, echo_mix_q15;
+enum { GP_DOWN, GP_FOURTH_DOWN, GP_UNISON, GP_FIFTH_UP, GP_UP, GP_REVERSE, GP_RANDOM, GRAIN_PITCHES };
+static const char *const grain_pitch_names[GRAIN_PITCHES] = {"OCT DOWN", "5TH DOWN", "UNISON", "5TH UP", "OCT UP", "BACKWARDS", "RANDOM"};
+static volatile uint32_t gd_len = 22050;        /* GRAIN DELAY: TIME (samples) */
+static volatile uint32_t gd_pitch = GP_UNISON;
+static volatile int32_t gd_fb_q15, gd_mix_q15;
+static volatile uint32_t gc_size = 40, gc_density = 50;   /* GRAIN CLOUD: SIZE, DENSITY (0..100) */
+static volatile uint32_t gc_shimmer_q16;
+static volatile int32_t gc_mix_q15;
 static volatile int32_t level_q15 = 26000;
 static volatile uint32_t fx_bpm = 120;
 
@@ -426,26 +437,47 @@ static void seq_arp_block(uint32_t n)
     }
 }
 
-/* ============================================================================================== the space */
-#define RV_C 4u
-#define RV_A 4u
-static const uint16_t rv_comb_len[RV_C] = {3203, 3407, 2957, 3613};
-static const uint16_t rv_ap_len[RV_A] = {556, 441, 579, 337};
-static int16_t rv_comb[RV_C][4096] POOL;
-static int16_t rv_ap[RV_A][1024] POOL;
-static uint32_t rv_w;
-static int32_t rv_lp[RV_C];
-static int16_t echo_buf[ECHO_N] POOL;
-static uint32_t echo_w;
-static int32_t echo_lp;
+/* ============================================================================================= the grains
+ * A grain: a slice of a memory, read from pos (Q16: the whole part is the place in the memory) at inc a sample (Q16:
+ * 65536 as recorded, 131072 an octave up, minus: backwards), under a Hann window (ph: 0 .. 2^32 over the grain). */
+#define GD_N 65536u                             /* GRAIN DELAY's memory: 1.49 s */
+#define GC_N 32768u                             /* GRAIN CLOUD's: 0.74 s */
+#define GD_G 2u
+#define GC_G 8u
+static int16_t gd_buf[GD_N] POOL;
+static int16_t gc_buf[GC_N] POOL;
+typedef struct { uint32_t pos, inc, ph, ph_inc; int32_t gl, gr; } grain_t;
+static grain_t gd_g[GD_G], gc_g[GC_G];
+static uint32_t gd_w, gc_w, gd_wait, gc_wait, gd_slot, g_rnd = 0x5EED1234u;
+static int32_t gd_lp, gc_lp;
+static volatile uint32_t gc_live;               /* (for the screen: the cloud's grains sounding, a bit each) */
 
-static inline int32_t allpass(uint32_t i, int32_t x)
+static const int32_t grain_inc[5] = {32768, 49097, 65536, 98193, 131072};   /* -12, -5, 0, +7, +12 semitones */
+
+static inline int32_t win_at(uint32_t ph)       /* the Hann window, 0 .. 32767 */
 {
-    uint32_t L = rv_ap_len[i];
-    int32_t d = rv_ap[i][(rv_w - L) & 1023u];
-    int32_t v = x + (d >> 1);
-    rv_ap[i][rv_w & 1023u] = (int16_t)clampi(v, -32767, 32767);
-    return d - (v >> 1);
+    uint32_t i = ph >> 24, f = (ph >> 16) & 255u;
+    int32_t a = hann[i], b = hann[i + 1u];
+    return a + (((b - a) * (int32_t)f) >> 8);
+}
+static inline int32_t grain_read(const int16_t *buf, uint32_t mask, uint32_t pos)
+{
+    uint32_t i = pos >> 16;
+    int32_t a = buf[i & mask], b = buf[(i + 1u) & mask], f = (int32_t)((pos >> 1) & 0x7FFFu);
+    return a + (((b - a) * f) >> 15);
+}
+/* one grain's sample (0 when it is over), panned into l, r */
+static inline int32_t grain_step(grain_t *g, const int16_t *buf, uint32_t mask, int32_t *l, int32_t *r)
+{
+    if (!g->ph_inc) return 0;
+    int32_t v = (grain_read(buf, mask, g->pos) * win_at(g->ph)) >> 15;
+    g->pos += g->inc;
+    uint32_t ph = g->ph + g->ph_inc;
+    if (ph < g->ph) g->ph_inc = 0;              /* (the window is through: the grain is over) */
+    g->ph = ph;
+    *l += (v * g->gl) >> 15;
+    *r += (v * g->gr) >> 15;
+    return v;
 }
 
 /* ================================================================================================ the block */
@@ -558,13 +590,17 @@ static void verbatim_block(int32_t *out, uint32_t frames)
         int32_t x2 = (int32_t)(((int64_t)x * x) >> 16), x3 = (int32_t)(((int64_t)x2 * x) >> 16);
         int32_t lpk = clampi(x - (x2 >> 1) + x3 / 6, 2000, 60000);   /* (1 - e^-x, Q16) */
 
-        int32_t rsize = rev_size_q15, rmix = rev_mix_q15;
-        int32_t rfb = 22938 + (int32_t)(((int64_t)rsize * 8520) >> 15);
-        int32_t rdamp = 9000 + (int32_t)(((int64_t)(Q15 - rsize) * 12000) >> 15);
-        uint32_t rlen[RV_C];
-        for (uint32_t c = 0; c < RV_C; c++) rlen[c] = 900u + (uint32_t)(((uint64_t)(rv_comb_len[c] - 900u) * (uint32_t)rsize) >> 15);
-        uint32_t elen = (uint32_t)clampi(echo_len, 64, (int32_t)ECHO_N - 4);
-        int32_t efb = echo_fb_q15, emix = echo_mix_q15;
+        /* the grains' settings for this block */
+        uint32_t d_len = (uint32_t)clampi((int32_t)gd_len, 2048, (int32_t)GD_N - 9000);
+        uint32_t d_grain = d_len / 2u < 1024u ? 1024u : d_len / 2u > 8192u ? 8192u : d_len / 2u;   /* (2 grains overlap) */
+        int32_t dfb = gd_fb_q15, dmix = gd_mix_q15;
+        uint32_t c_grain = 1300u + gc_size * 110u;               /* 30 .. 280 ms */
+        uint32_t c_span = 2000u + gc_size * 290u;                /* grains from the last 45 .. 700 ms */
+        uint32_t c_over = 1u + gc_density * 5u / 100u;           /* 1 .. 6 grains at once */
+        int32_t cfb = 9000 + (int32_t)gc_size * 165;            /* the cloud's tail: 0.27 .. 0.78 fed back */
+        static const int32_t c_gain_tab[7] = {32767, 32767, 26000, 21500, 18500, 16500, 15000};
+        int32_t cgain = c_gain_tab[c_over], cmix = gc_mix_q15;
+        uint32_t c_shim = gc_shimmer_q16;
 
         for (uint32_t s = 0; s < n; s++) {
             int32_t y = 0;
@@ -575,27 +611,57 @@ static void verbatim_block(int32_t *out, uint32_t frames)
             }
             lp_y += (int32_t)(((int64_t)(y - lp_y) * lpk) >> 16);
             int32_t dry = mul15(mul15(lp_y, amp0), MIX_Q15);
-            /* the reverb */
-            int32_t rin = dry >> 2, racc = 0;
-            for (uint32_t c = 0; c < RV_C; c++) {
-                int32_t d = rv_comb[c][(rv_w - rlen[c]) & 4095u];
-                rv_lp[c] += (int32_t)(((int64_t)(d - rv_lp[c]) * (Q15 - rdamp)) >> 15);
-                rv_comb[c][rv_w & 4095u] = (int16_t)clampi(rin + mul15(rv_lp[c], rfb), -32767, 32767);
-                racc += d;
+            int32_t o[2] = {dry, dry};
+            /* GRAIN DELAY: a grain every half grain, TIME behind, the two in turn (left, right) */
+            if (!gd_wait--) {
+                gd_wait = d_grain / 2u - 1u;
+                grain_t *g = &gd_g[gd_slot ^= 1u];
+                uint32_t pi = gd_pitch;
+                if (pi == GP_RANDOM) pi = rnd_next(&g_rnd) % 6u;
+                g->inc = pi == GP_REVERSE ? (uint32_t)-65536 : (uint32_t)grain_inc[pi % 5u];
+                /* (centred: an octave up reads from half a grain further back and ends half a grain nearer, so the
+                 * repeats come TIME after, whatever the pitch) */
+                int32_t off = (((int32_t)g->inc - 65536) * (int32_t)(d_grain / 2u)) >> 16;
+                g->pos = (gd_w - (uint32_t)((int32_t)d_len + off)) << 16;
+                g->ph = 0;
+                g->ph_inc = 0xFFFFFFFFu / d_grain;
+                g->gl = gd_slot ? 31000 : 15000;
+                g->gr = gd_slot ? 15000 : 31000;
             }
-            racc >>= 1;
-            int32_t rl = allpass(1, allpass(0, racc)), rr = allpass(3, allpass(2, racc));
-            rv_w++;
-            /* the echo */
-            int32_t e = echo_buf[(echo_w - elen) & (ECHO_N - 1u)] * 2;
-            echo_lp += (e - echo_lp) >> 2;
-            e = echo_lp;
-            echo_buf[echo_w & (ECHO_N - 1u)] = (int16_t)(softq(dry + mul15(e, efb)) >> 1);
-            echo_w++;
-            int32_t o[2];
-            int32_t wet_e = mul15(e, emix);
-            o[0] = dry + mul15(rl, rmix) * 2 + wet_e;
-            o[1] = dry + mul15(rr, rmix) * 2 + wet_e;
+            int32_t dl = 0, dr = 0, dm = 0;
+            for (uint32_t k = 0; k < GD_G; k++) dm += grain_step(&gd_g[k], gd_buf, GD_N - 1u, &dl, &dr);
+            gd_lp += (dm - gd_lp) >> 2;         /* (each repeat a little darker) */
+            gd_buf[gd_w & (GD_N - 1u)] = (int16_t)softq(dry + mul15(gd_lp, dfb));
+            gd_w++;
+            /* GRAIN CLOUD: a grain now and then (DENSITY), from anywhere in the span (SIZE), some an octave up */
+            if (!gc_wait--) {
+                uint32_t per = c_grain / c_over;
+                gc_wait = per / 2u + rnd_next(&g_rnd) * per / 65536u;
+                for (uint32_t k = 0; k < GC_G; k++) {
+                    grain_t *g = &gc_g[k];
+                    if (g->ph_inc) continue;
+                    uint8_t up = rnd_next(&g_rnd) < c_shim;
+                    g->inc = up ? 131072u : (uint32_t)(65536 + (int32_t)(rnd_next(&g_rnd) % 241u) - 120);   /* (or a hair off) */
+                    uint32_t lo = up ? c_grain + 256u : 256u, back = lo + rnd_next(&g_rnd) * (c_span > lo ? c_span - lo : 1u) / 65536u;
+                    if (back > GC_N - 64u) back = GC_N - 64u;
+                    g->pos = (gc_w - back) << 16;
+                    g->ph = 0;
+                    g->ph_inc = 0xFFFFFFFFu / c_grain;
+                    int32_t pan = (int32_t)(rnd_next(&g_rnd) >> 1);   /* 0 .. 32767 */
+                    g->gl = 8000 + ((32767 - pan) * 3 >> 2);
+                    g->gr = 8000 + (pan * 3 >> 2);
+                    break;
+                }
+            }
+            int32_t cl = 0, cr = 0, cm = 0;
+            uint32_t live = 0;
+            for (uint32_t k = 0; k < GC_G; k++) { cm += grain_step(&gc_g[k], gc_buf, GC_N - 1u, &cl, &cr); if (gc_g[k].ph_inc) live |= 1u << k; }
+            gc_live = live;
+            gc_lp += ((cm >> 1) - gc_lp) >> 1;  /* (the tail darker as it goes) */
+            gc_buf[gc_w & (GC_N - 1u)] = (int16_t)softq(dry + mul15(mul15(gc_lp, cgain), cfb));
+            gc_w++;
+            o[0] += mul15(dl, dmix) + mul15(mul15(cl, cgain), cmix);
+            o[1] += mul15(dr, dmix) + mul15(mul15(cr, cgain), cmix);
             int32_t pk = 0;
             for (uint32_t c = 0; c < 2u; c++) {
                 o[c] = mul15(o[c], lvl);

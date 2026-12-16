@@ -13,6 +13,8 @@ chip on its own (tests/say_words.c).
   MODES     a short tap: ONE SHOT says the whole word, GATE stops it; held 2 s: FREEZE and LOOP keep going, then stop
   RATE      the ARP at 1 BAR (100 BPM): a word every 2.4 s; the SEQ at 1 BAR: a step every 2.4 s
   SENTENCES a SEQ of three keys, then hold HOME: the same SEQ says other words (the keys' new ones)
+  GRAINS    GRAIN DELAY at 1/4 (100 BPM), an octave up: a repeat 0.6 s after the word, its buzz an octave higher;
+            GRAIN CLOUD full: a tail after the word, that dies away (no running away)
   SPEED     SPEED 25 %: a word takes about four times as long as at 100 %
   PITCH     OCT+ : the buzz an octave up (the voiced part's period halved)
   SOUNDS    every factory voice, a phrase: LEVEL (RMS while it speaks), PEAK, DC
@@ -102,7 +104,7 @@ def check(ok, what):
         fails.append(what)
 
 
-DRY = ["100 btn 2", f"120 enc {K2} -50", f"140 enc {K4} -50", "200 btn 8"]   # FX: REVERB 0, ECHO 0
+DRY = ["100 btn 2", f"120 enc {K4} -50", "140 btn 2", f"160 enc {K4} -50", "200 btn 8"]   # FX: both MIXes 0
 
 
 def words():
@@ -212,6 +214,26 @@ def sentences():
     check(rms(y) > 300 and corr < 0.5, f"the same SEQ after HOLD HOME: other words (alike {corr:.2f}; lengths {pa} -> {pb})")
 
 
+def grains():
+    print("GRAINS")
+    # the voice flat and all buzz (a clear period); GRAIN DELAY: MIX full, FEEDBACK 0, TIME 1/4, OCT UP
+    base = [f"220 enc {K3} -25", "240 btn 6", f"260 enc {K3} 25", "280 btn 2", f"290 enc {K3} -50", f"295 enc {K4} 50",
+            f"300 enc {K1} 1", f"305 enc {K2} 2", "310 btn 2", f"315 enc {K4} -50", "320 btn 8"]
+    a = run("gdelay", base + ["400 keys 0x1", "500 keys 0"], 3000)
+    on = onsets(a, 0.3, 2.9, 150)
+    p0 = period(seg(a, on[0] + 0.1, on[0] + 0.25)) if on else 0
+    p1 = period(seg(a, on[1] + 0.1, on[1] + 0.25)) if len(on) > 1 else 0
+    gap = on[1] - on[0] if len(on) > 1 else 0
+    check(0.5 < gap < 0.7 and p1 and 1.7 < p0 / p1 < 2.3,
+          f"GRAIN DELAY 1/4, OCT UP: a repeat {gap:.2f} s later, its buzz {p0 * 1000:.2f} -> {p1 * 1000:.2f} ms")
+    b = run("gcloud", ["100 btn 2", f"110 enc {K4} -50", "120 btn 2", f"130 enc {K1} 50", f"140 enc {K2} 50", f"150 enc {K4} 50",
+                       "200 btn 8", "400 keys 0x1", "500 keys 0"], 12000)
+    word_end = last_sound(run("gdry", DRY + ["400 keys 0x1", "500 keys 0"], 3000), 0.4, 2.9)
+    t1, t2 = rms(seg(b, word_end + 0.1, word_end + 0.6)), rms(seg(b, 9.0, 11.9))
+    check(t1 > 300 and t2 < t1 * 0.1 and peak(b) <= 17500,
+          f"GRAIN CLOUD full: the tail {t1:.0f} after the word, {t2:.0f} 9 s on; PEAK {peak(b)}")
+
+
 def speed():
     print("SPEED")
     a = run("normal", DRY + ["400 keys 0x1", "500 keys 0"], 3000)
@@ -248,7 +270,8 @@ def worst():
     print("WORST")
     lines = ["100 btn 6", f"120 enc {K1} 50", f"130 enc {K3} 50", f"140 enc {K4} -50",            # THROAT up, all buzz, BITS 0
              "200 btn 6", f"220 enc {K1} 50", f"230 enc {K2} 50", f"240 enc {K3} 50",          # BEND: all of it
-             "300 btn 2", f"320 enc {K1} 50", f"330 enc {K2} 50", f"340 enc {K4} 50",           # the space, the echo
+             "300 btn 2", f"310 enc {K1} 50", f"315 enc {K2} -2", f"320 enc {K3} 50", f"330 enc {K4} 50",   # GRAIN DELAY full, octave up
+             "340 btn 2", f"345 enc {K1} 50", f"350 enc {K2} 50", f"355 enc {K3} 50", f"360 enc {K4} 50",   # GRAIN CLOUD full
              "400 btn 5", "420 btn 5", f"440 enc {K1} 3", f"460 enc {K3} 50",                   # LFO on GLITCH
              "500 btn 8", f"520 enc {K1} 24", f"530 enc {K4} 10",                               # PITCH up, LEVEL full
              "600 btndown 10", "1400 btnup 10", "1500 keys 0x155", "2500 keys 0"]               # the ARP latched
@@ -260,7 +283,7 @@ def worst():
 
 if __name__ == "__main__":
     build()
-    for f in (words, boot, keys, new_words, again, modes, rate, sentences, speed, pitch, sounds, worst):
+    for f in (words, boot, keys, new_words, again, modes, rate, sentences, grains, speed, pitch, sounds, worst):
         f()
     print("SOUND CHECK PASSED" if not fails else f"SOUND CHECK: {len(fails)} FAILED")
     sys.exit(1 if fails else 0)
