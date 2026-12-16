@@ -22,7 +22,7 @@ sentences sing**: set the ARP to NOTES and every word is sung on its notes, in t
 - **585 words in memory**: nouns, verbs, colours, creatures, the sea and the sky, food, robot talk, numbers, the
   alphabet. Each is TMS5100 data, about 1,700 bits a second, the way the Speak & Spell kept its words.
 - **Hold HOME: new words.** The **DECK** (ALGORITHM) says where they come from. **SENTENCE**: each column of nine keys
-  is a sentence in waiting (*THE / GREEN / PARROT / EATS / A / TINY / MOON / SLOWLY / BECAUSE*), so a random draw still
+  is a sentence in waiting (*THE / GREEN / PARROT / EATS / ANOTHER / TINY / MOON / SLOWLY / BECAUSE*), so a random draw still
   reads left to right. **SPELL**: A to Z and SPELL. **NUMBERS**, **ROBOT**, **CREATURES**, **SEA AND SKY**, **KITCHEN**,
   **ALL**. **SELECT** changes the last key's word by hand.
 - **SEL: SAY IT AGAIN**, as the Speak & Spell's REPEAT key: the words you just played, again. **Hold SEL**: the same

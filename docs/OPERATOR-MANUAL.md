@@ -100,7 +100,7 @@ HOME shows the words, so a knob's value shows on the hint line at the bottom as 
 | | |
 | --- | --- |
 | **ALL** | Any of the 585 words. |
-| **SENTENCE** | Each column of nine keys is a sentence: **THE** / **GREEN** / **PARROT** / **EATS** / **A** / **TINY** / **MOON** / **SLOWLY** / **BECAUSE**. Each key is drawn from the kind of word its place asks for, so play a column top to bottom and it reads; the last word (AND, BUT, BECAUSE...) leads into the next column. |
+| **SENTENCE** | Each column of nine keys is a sentence: **THE** / **GREEN** / **PARROT** / **EATS** / **ANOTHER** / **TINY** / **MOON** / **SLOWLY** / **BECAUSE**. Each key is drawn from the kind of word its place asks for, so play a column top to bottom and it reads; the last word (AND, BUT, BECAUSE...) leads into the next column. |
 | **SPELL** | The alphabet, A to Z, and SPELL. HOLD HOME mixes the letters up. |
 | **NUMBERS** | 27 of the 40 numbers (ZERO to BILLION, PLUS, MINUS, TIMES, EQUALS...), counting up across the keys. |
 | **ROBOT** | Robot talk and exclamations: BEEP, ERROR, WARNING, FINISHED, HELLO, OOPS, HOORAY... |

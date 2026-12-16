@@ -104,7 +104,7 @@ static const char *word_name(uint32_t w) { return w < NWORDS ? word_names + word
 
 /* ---------------------------------------------------------------------------------------------- the decks
  * ALGORITHM: where HOLD HOME draws the words from. ALL: any word. SENTENCE: each column of nine keys is a sentence
- * (THE / GREEN / PARROT / EATS / A / TINY / MOON / SLOWLY / BECAUSE), each key drawn from the kind of word its place
+ * (THE / GREEN / PARROT / EATS / ANOTHER / TINY / MOON / SLOWLY / BECAUSE), each key drawn from the kind of word its place
  * asks for. SPELL: the alphabet and SPELL (in order; HOLD HOME mixes them up). NUMBERS: 27 of the numbers, counting
  * up. The rest: a kind of words each. */
 enum { D_ALL, D_SENTENCE, D_SPELL, D_NUMBERS };
